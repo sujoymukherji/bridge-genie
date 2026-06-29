@@ -1,0 +1,14 @@
+{
+  "name": "bridge-score-genie",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Google Sheets-native Rubber Bridge scorebook with Apps Script scoring.",
+  "scripts": {
+    "test": "node scripts/run-tests.js",
+    "build:template": "node scripts/build-template.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
+
