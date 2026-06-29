@@ -1,18 +1,20 @@
 # Bridge Score Genie
 
-Bridge Score Genie is a Google Sheets-native Rubber Bridge scorebook. The sheet is the main user interface: players enter one deal at a time on the `Enter Deal` tab, and a bound Apps Script validates the hand, applies Rubber Bridge scoring rules, appends to the deal ledger, and refreshes the scorepad.
+Bridge Score Genie is a Google Sheets-native Contract Bridge scorebook for Rubber Bridge and Duplicate Bridge contract scoring. The workbook has separate entry sheets for Rubber and Duplicate, and a bound Apps Script validates each score, applies the selected mode's scoring rules, appends to the matching ledger, and refreshes the scorepad.
 
 ## MVP Scope
 
-- Sheet-native deal entry, with no sidebar dependency.
-- Honors mode toggle, defaulted to `ON`.
-- Multiple rubbers over time.
-- Undo last deal by marking the ledger row reversed.
+- Sheet-native score entry, with no sidebar dependency.
+- Separate `Rubber Entry` and `Duplicate Entry` sheets.
+- Rubber honors mode toggle, defaulted to `ON`.
+- Multiple rubbers over time for Rubber scoring.
+- Duplicate raw contract scoring by board.
+- Undo last score by marking the relevant ledger row reversed.
 - Clear-all action for starting fresh.
 - Installable `onEdit` trigger for the same action-cell flow on desktop and Android.
 - Two-step clear-all confirmation from the sheet-native action flow.
-- Recompute action that rebuilds the scorebook from the append-only ledger.
-- Local scoring tests for the Rubber Bridge rules engine.
+- Recompute action that rebuilds scorepads from append-only ledgers.
+- Local scoring tests for Rubber and Duplicate contract scoring.
 - Local `.xlsx` workbook template preview for the Google Sheets tab layout.
 - Non-destructive setup refresh; only `Clear Everything` wipes scorebook history.
 
@@ -25,7 +27,7 @@ Bridge Score Genie is a Google Sheets-native Rubber Bridge scorebook. The sheet 
 | `scripts/build-template.mjs` | Builds a local `.xlsx` preview/template of the sheet layout. |
 | `docs/design.md` | Product design, data model, scoring flow, and impact analysis. |
 | `docs/implementation.md` | Google Sheets setup and Apps Script implementation notes. |
-| `docs/rubber-bridge-rules.md` | Rubber Bridge scoring rules captured for this implementation. |
+| `docs/rubber-bridge-rules.md` | Rubber and Duplicate contract scoring rules captured for this implementation. |
 
 ## Quick Start
 
@@ -35,7 +37,7 @@ Bridge Score Genie is a Google Sheets-native Rubber Bridge scorebook. The sheet 
 4. Save the script project and run `setupWorkbook` once.
 5. Run `installActionTrigger` once.
 6. Return to the Sheet and reload it.
-7. Use the `Action` cell on `Enter Deal` to submit deals, recompute, undo, start a new rubber, or clear everything.
+7. Use the `Action` cell on `Rubber Entry` or `Duplicate Entry` to submit scores, recompute, undo, start a new rubber, or clear everything.
 
 The first trigger install will ask for Google authorization because the bound script edits the spreadsheet after user edits.
 
@@ -43,10 +45,10 @@ The first trigger install will ask for Google authorization because the bound sc
 
 ## Desktop And Android Use
 
-The primary workflow is the `Enter Deal` sheet:
+The primary workflow is the same on both entry sheets:
 
 1. Fill `B4:B11`.
-2. Set `B13` to an action such as `Submit Deal`.
+2. Set `B13` to an action such as `Submit Score`.
 3. Read the result in `B15`.
 
 For `Clear Everything`, first type `CLEAR EVERYTHING` in `B14`, then set `B13` to `Clear Everything`. The desktop menu remains available as a convenience, but the action-cell workflow is the device-consistent path.
@@ -69,4 +71,4 @@ The generated workbook is written to `outputs/bridge-score-genie-template.xlsx`.
 
 ## Important Design Choice
 
-The `Deals` sheet is the source of truth. The scorepad is rebuilt from the ledger, which makes undo, validation, and future rule adjustments safer than relying on fragile cross-sheet formulas.
+`Rubber Deals` and `Duplicate Results` are the sources of truth. Scorepads are rebuilt from those ledgers, which makes undo, validation, and future rule adjustments safer than relying on fragile cross-sheet formulas.

@@ -22,6 +22,38 @@ var BridgeScoring = (function () {
     "Four Aces at No Trump": 150,
   };
 
+  var DUPLICATE_SEATS = {
+    N: "NS",
+    S: "NS",
+    E: "EW",
+    W: "EW",
+    North: "NS",
+    South: "NS",
+    East: "EW",
+    West: "EW",
+  };
+
+  var VULNERABILITY_VALUES = ["Auto", "None", "NS", "EW", "Both"];
+
+  var BOARD_VULNERABILITY_CYCLE = [
+    "None",
+    "NS",
+    "EW",
+    "Both",
+    "NS",
+    "EW",
+    "Both",
+    "None",
+    "EW",
+    "Both",
+    "None",
+    "NS",
+    "Both",
+    "None",
+    "NS",
+    "EW",
+  ];
+
   function createInitialState(rubberId) {
     return {
       rubberId: rubberId || "R-0001",
@@ -178,6 +210,158 @@ var BridgeScoring = (function () {
     return HONOR_SCORES[deal.honorsType] || 0;
   }
 
+  function normalizeDuplicateInput(input) {
+    return {
+      boardNumber: Number(input.boardNumber),
+      declarer: String(input.declarer || "").trim(),
+      vulnerability: String(input.vulnerability || "Auto").trim(),
+      level: Number(input.level),
+      strain: String(input.strain || "").trim(),
+      doubleStatus: String(input.doubleStatus || "Undoubled").trim(),
+      tricksTaken: Number(input.tricksTaken),
+      notes: String(input.notes || "").trim(),
+    };
+  }
+
+  function getBoardVulnerability(boardNumber) {
+    if (!Number.isInteger(boardNumber) || boardNumber < 1) {
+      throw new Error("Board # must be a positive integer to auto-resolve vulnerability.");
+    }
+    return BOARD_VULNERABILITY_CYCLE[(boardNumber - 1) % BOARD_VULNERABILITY_CYCLE.length];
+  }
+
+  function resolveDuplicateVulnerability(vulnerability, boardNumber) {
+    return vulnerability === "Auto" ? getBoardVulnerability(boardNumber) : vulnerability;
+  }
+
+  function isDuplicateSideVulnerable(vulnerability, side) {
+    return vulnerability === "Both" || vulnerability === side;
+  }
+
+  function validateDuplicateInput(input) {
+    var errors = [];
+    var normalized = normalizeDuplicateInput(input || {});
+
+    // Validate board-level inputs independently because duplicate scoring is stateless.
+    if (!Number.isInteger(normalized.boardNumber) || normalized.boardNumber < 1) {
+      errors.push("Board # must be a positive integer.");
+    }
+    if (!DUPLICATE_SEATS[normalized.declarer]) {
+      errors.push("Declarer must be N, E, S, W, North, East, South, or West.");
+    }
+    if (VULNERABILITY_VALUES.indexOf(normalized.vulnerability) === -1) {
+      errors.push("Vulnerability must be Auto, None, NS, EW, or Both.");
+    }
+    if (!Number.isInteger(normalized.level) || normalized.level < 1 || normalized.level > 7) {
+      errors.push("Contract Level must be an integer from 1 to 7.");
+    }
+    if (!STRAINS[normalized.strain]) {
+      errors.push("Strain must be Clubs, Diamonds, Hearts, Spades, or No Trump.");
+    }
+    if (!DOUBLE_MULTIPLIERS[normalized.doubleStatus]) {
+      errors.push("Double Status must be Undoubled, Doubled, or Redoubled.");
+    }
+    if (!Number.isInteger(normalized.tricksTaken) || normalized.tricksTaken < 0 || normalized.tricksTaken > 13) {
+      errors.push("Tricks Taken must be an integer from 0 to 13.");
+    }
+
+    return { valid: errors.length === 0, errors: errors, deal: normalized };
+  }
+
+  function scoreDuplicateDeal(input) {
+    var validation = validateDuplicateInput(input);
+    if (!validation.valid) {
+      throw new Error(validation.errors.join(" "));
+    }
+
+    var deal = validation.deal;
+    var declarerSide = DUPLICATE_SEATS[deal.declarer];
+    var defendingSide = declarerSide === "NS" ? "EW" : "NS";
+    var resolvedVulnerability = resolveDuplicateVulnerability(deal.vulnerability, deal.boardNumber);
+    var vulnerable = isDuplicateSideVulnerable(resolvedVulnerability, declarerSide);
+    var requiredTricks = deal.level + 6;
+    var trickDelta = deal.tricksTaken - requiredTricks;
+    var made = trickDelta >= 0;
+    var doubleMultiplier = DOUBLE_MULTIPLIERS[deal.doubleStatus];
+    var baseContractPoints = contractTrickPoints(deal.level, deal.strain);
+    var contractPoints = made ? baseContractPoints * doubleMultiplier : 0;
+    var overtrickPoints = 0;
+    var penaltyPoints = 0;
+    var insultBonus = 0;
+    var gameOrPartscoreBonus = 0;
+    var slamBonus = 0;
+    var rawScoreForDeclarer = 0;
+
+    // Duplicate scoring is a single-board total from the declarer's perspective.
+    if (made) {
+      if (trickDelta > 0) {
+        overtrickPoints = deal.doubleStatus === "Undoubled"
+          ? scoreUndoubledOvertricks(deal.strain, trickDelta)
+          : scoreDoubledOvertricks(deal.doubleStatus, vulnerable, trickDelta);
+      }
+      insultBonus = deal.doubleStatus === "Doubled" ? 50 : deal.doubleStatus === "Redoubled" ? 100 : 0;
+      gameOrPartscoreBonus = contractPoints >= 100 ? (vulnerable ? 500 : 300) : 50;
+      slamBonus = scoreSlam(deal.level, vulnerable);
+      rawScoreForDeclarer = contractPoints + overtrickPoints + insultBonus + gameOrPartscoreBonus + slamBonus;
+    } else {
+      penaltyPoints = scoreUndertricks(deal.doubleStatus, vulnerable, Math.abs(trickDelta));
+      rawScoreForDeclarer = -penaltyPoints;
+    }
+
+    var scoreForNS = declarerSide === "NS" ? rawScoreForDeclarer : -rawScoreForDeclarer;
+    var scoreForEW = -scoreForNS;
+
+    return {
+      boardNumber: deal.boardNumber,
+      declarer: deal.declarer,
+      declaringSide: declarerSide,
+      defendingSide: defendingSide,
+      vulnerability: resolvedVulnerability,
+      vulnerable: vulnerable,
+      level: deal.level,
+      strain: deal.strain,
+      doubleStatus: deal.doubleStatus,
+      tricksTaken: deal.tricksTaken,
+      requiredTricks: requiredTricks,
+      made: made,
+      overUnderTricks: trickDelta,
+      contractPoints: contractPoints,
+      overtricks: overtrickPoints,
+      penalty: penaltyPoints,
+      insult: insultBonus,
+      gameOrPartscoreBonus: gameOrPartscoreBonus,
+      slam: slamBonus,
+      rawScoreForDeclarer: rawScoreForDeclarer,
+      scoreForNS: scoreForNS,
+      scoreForEW: scoreForEW,
+      notes: deal.notes,
+    };
+  }
+
+  function summarizeDuplicateResults(results) {
+    var activeResults = (results || []).filter(function (result) {
+      return result.reversed !== true && String(result.reversed).toUpperCase() !== "TRUE";
+    });
+    var totalNS = 0;
+    var totalEW = 0;
+    var boards = {};
+
+    // Summarize raw contract results without applying matchpoint or IMP comparison.
+    activeResults.forEach(function (result) {
+      totalNS += Number(result.scoreForNS || 0);
+      totalEW += Number(result.scoreForEW || 0);
+      boards[result.boardNumber] = true;
+    });
+
+    return {
+      resultCount: activeResults.length,
+      boardCount: Object.keys(boards).length,
+      totalNS: totalNS,
+      totalEW: totalEW,
+      recentResults: activeResults.slice(-8),
+    };
+  }
+
   function scoreDeal(input, state, options) {
     var workingState = cloneState(state);
     var validation = validateDealInput(input, options);
@@ -320,13 +504,20 @@ var BridgeScoring = (function () {
     STRAINS: STRAINS,
     DOUBLE_MULTIPLIERS: DOUBLE_MULTIPLIERS,
     HONOR_SCORES: HONOR_SCORES,
+    DUPLICATE_SEATS: DUPLICATE_SEATS,
+    VULNERABILITY_VALUES: VULNERABILITY_VALUES,
     createInitialState: createInitialState,
     validateDealInput: validateDealInput,
+    validateDuplicateInput: validateDuplicateInput,
     scoreDeal: scoreDeal,
+    scoreRubberDeal: scoreDeal,
+    scoreDuplicateDeal: scoreDuplicateDeal,
     replayDeals: replayDeals,
+    replayRubberDeals: replayDeals,
     summarizeState: summarizeState,
+    summarizeDuplicateResults: summarizeDuplicateResults,
     otherSide: otherSide,
     isVulnerable: isVulnerable,
+    getBoardVulnerability: getBoardVulnerability,
   };
 })();
-

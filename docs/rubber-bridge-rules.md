@@ -1,6 +1,6 @@
-# Rubber Bridge Rules Captured
+# Bridge Scoring Rules Captured
 
-This document records the Rubber Bridge scoring rules used by Bridge Score Genie. It is intentionally short and implementation-oriented.
+This document records the Rubber Bridge and Duplicate Bridge contract scoring rules used by Bridge Score Genie. It is intentionally short and implementation-oriented.
 
 ## Contract Trick Values
 
@@ -12,7 +12,9 @@ This document records the Rubber Bridge scoring rules used by Bridge Score Genie
 | Spades | 30 | 30 |
 | No Trump | 40 | 30 |
 
-Contract trick points go below the line when the contract is made. Doubled contracts multiply contract trick points by `2`; redoubled contracts multiply them by `4`.
+Doubled contracts multiply contract trick points by `2`; redoubled contracts multiply them by `4`.
+
+In Rubber Bridge, made contract trick points go below the line. In Duplicate Bridge, made contract trick points are part of the single raw board score.
 
 ## Game And Rubber
 
@@ -66,8 +68,27 @@ Honors are controlled by the `Config` sheet. The MVP default is `ON`.
 
 Honors score above the line for the side that held the honors.
 
+## Duplicate Contract Scoring
+
+Duplicate scoring is stateless by board. The implementation calculates raw contract score only; it does not yet apply matchpoints or IMPs.
+
+- Vulnerability comes from the board number when `Auto` is selected, or from the manually selected value `None`, `NS`, `EW`, or `Both`.
+- No honors are scored.
+- No below-line games, accumulated partials, or rubber bonuses are scored.
+- A made contract receives contract points, overtricks, insult bonus if doubled/redoubled, slam bonus if applicable, and either partscore or game bonus.
+- A defeated contract scores penalty points for the defending side.
+
+| Made Contract Bonus | Not Vulnerable | Vulnerable |
+| --- | ---: | ---: |
+| Partscore | 50 | 50 |
+| Game | 300 | 500 |
+
+Game bonus applies when made contract points are at least 100 after doubling or redoubling.
+
+Duplicate result rows store both `Score NS` and `Score EW`. A positive `Score NS` means North-South scored on the board; a negative `Score NS` means East-West scored.
+
 ## Rule References
 
 - https://en.wikipedia.org/wiki/Bridge_scoring
 - https://en.wikipedia.org/wiki/Rubber_bridge
-
+- https://en.wikipedia.org/wiki/Duplicate_bridge

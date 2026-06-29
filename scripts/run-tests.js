@@ -18,6 +18,10 @@ function score(input, state, options = { honorsEnabled: true }) {
   return BridgeScoring.scoreDeal(input, state, options);
 }
 
+function scoreDuplicate(input) {
+  return BridgeScoring.scoreDuplicateDeal(input);
+}
+
 function test(name, fn) {
   try {
     fn();
@@ -49,6 +53,10 @@ test("scores a made 4 Hearts contract as game", () => {
 test("loads Apps Script sheet service functions", () => {
   assert.equal(typeof sandbox.setupWorkbook, "function");
   assert.equal(typeof sandbox.submitDealFromSheet, "function");
+  assert.equal(typeof sandbox.submitRubberScoreFromSheet, "function");
+  assert.equal(typeof sandbox.submitDuplicateScoreFromSheet, "function");
+  assert.equal(typeof sandbox.undoLastRubberScore, "function");
+  assert.equal(typeof sandbox.undoLastDuplicateScore, "function");
   assert.equal(typeof sandbox.installActionTrigger, "function");
   assert.equal(typeof sandbox.installMobileTrigger, "function");
   assert.equal(typeof sandbox.handleSheetEdit, "function");
@@ -199,6 +207,83 @@ test("scores fast rubber bonus when opponents have no game", () => {
   assert.equal(result.dealScore.rubberCompleted, true);
   assert.equal(result.dealScore.rubberBonus, 700);
   assert.equal(result.state.aboveLine["Team A"], 700);
+});
+
+test("resolves duplicate board vulnerability from board number", () => {
+  assert.equal(BridgeScoring.getBoardVulnerability(1), "None");
+  assert.equal(BridgeScoring.getBoardVulnerability(2), "NS");
+  assert.equal(BridgeScoring.getBoardVulnerability(3), "EW");
+  assert.equal(BridgeScoring.getBoardVulnerability(4), "Both");
+  assert.equal(BridgeScoring.getBoardVulnerability(17), "None");
+});
+
+test("scores duplicate partscore contract", () => {
+  const result = scoreDuplicate({
+    boardNumber: 1,
+    declarer: "N",
+    vulnerability: "Auto",
+    level: 2,
+    strain: "Hearts",
+    doubleStatus: "Undoubled",
+    tricksTaken: 8,
+  });
+
+  assert.equal(result.contractPoints, 60);
+  assert.equal(result.gameOrPartscoreBonus, 50);
+  assert.equal(result.scoreForNS, 110);
+  assert.equal(result.scoreForEW, -110);
+});
+
+test("scores duplicate non-vulnerable game", () => {
+  const result = scoreDuplicate({
+    boardNumber: 1,
+    declarer: "S",
+    vulnerability: "None",
+    level: 4,
+    strain: "Spades",
+    doubleStatus: "Undoubled",
+    tricksTaken: 10,
+  });
+
+  assert.equal(result.contractPoints, 120);
+  assert.equal(result.gameOrPartscoreBonus, 300);
+  assert.equal(result.scoreForNS, 420);
+});
+
+test("scores duplicate doubled contract as game when doubled points reach 100", () => {
+  const result = scoreDuplicate({
+    boardNumber: 1,
+    declarer: "E",
+    vulnerability: "None",
+    level: 2,
+    strain: "Hearts",
+    doubleStatus: "Doubled",
+    tricksTaken: 8,
+  });
+
+  assert.equal(result.contractPoints, 120);
+  assert.equal(result.insult, 50);
+  assert.equal(result.gameOrPartscoreBonus, 300);
+  assert.equal(result.rawScoreForDeclarer, 470);
+  assert.equal(result.scoreForNS, -470);
+  assert.equal(result.scoreForEW, 470);
+});
+
+test("scores duplicate vulnerable doubled undertricks", () => {
+  const result = scoreDuplicate({
+    boardNumber: 4,
+    declarer: "W",
+    vulnerability: "Auto",
+    level: 4,
+    strain: "Spades",
+    doubleStatus: "Doubled",
+    tricksTaken: 7,
+  });
+
+  assert.equal(result.vulnerability, "Both");
+  assert.equal(result.penalty, 800);
+  assert.equal(result.rawScoreForDeclarer, -800);
+  assert.equal(result.scoreForNS, 800);
 });
 
 test("replays non-reversed ledger deals", () => {

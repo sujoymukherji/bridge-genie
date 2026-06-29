@@ -5,8 +5,8 @@
 | File | Purpose |
 | --- | --- |
 | `appsscript/appsscript.json` | Bound Apps Script manifest. |
-| `appsscript/ScoringEngine.gs` | Pure Rubber Bridge scoring engine. |
-| `appsscript/SheetService.gs` | Google Sheets setup, menu actions, installable edit trigger, ledger IO, and rendering. |
+| `appsscript/ScoringEngine.gs` | Pure Rubber and Duplicate contract scoring engine. |
+| `appsscript/SheetService.gs` | Google Sheets setup, mode-aware menu actions, installable edit trigger, ledger IO, and rendering. |
 
 ## Installing Into Google Sheets
 
@@ -22,25 +22,29 @@
 10. Approve the requested Google permissions.
 11. Reload the Sheet.
 
-After reload, the menu `Bridge Score Genie` appears. The `Enter Deal` action cell also works from desktop and Android once the installable trigger is installed.
+After reload, the menu `Bridge Score Genie` appears. The `Rubber Entry` and `Duplicate Entry` action cells also work from desktop and Android once the installable trigger is installed.
 
 ## Menu Actions
 
 | Action | Function |
 | --- | --- |
-| Submit Deal | `submitDealFromSheet` |
-| Undo Last Deal | `undoLastDeal` |
+| Submit Rubber Score | `submitRubberScoreFromSheet` |
+| Submit Duplicate Score | `submitDuplicateScoreFromSheet` |
+| Undo Last Rubber Score | `undoLastRubberScore` |
+| Undo Last Duplicate Score | `undoLastDuplicateScore` |
 | Start New Rubber | `startNewRubber` |
-| Validate / Recompute | `validateAndRecompute` |
+| Validate / Recompute All | `validateAndRecompute` |
 | Clear Everything | `clearEverythingWithConfirmation` |
 | Install Edit Trigger | `installActionTrigger` |
 | Setup Workbook | `setupWorkbook` |
 
-`setupWorkbook` is non-destructive. It refreshes headers, formatting, and validation while preserving ledger rows, configuration values, and any in-progress form entries. `clearEverythingWithConfirmation` is the only action that resets scorebook history.
+`submitDealFromSheet` and `undoLastDeal` remain as backward-compatible aliases for Rubber actions. `setupWorkbook` is non-destructive. It refreshes headers, formatting, and validation while preserving ledger rows, configuration values, and any in-progress form entries. `clearEverythingWithConfirmation` is the only menu action that resets all scorebook history.
+
+For menu-based clear-all, the script asks for a Yes/No confirmation and then requires typing `CLEAR EVERYTHING`. The sheet-native action flow requires typing the same phrase in `B14` before selecting `Clear Everything` in `B13`.
 
 ## Sheet-Native Actions
 
-The action-cell workflow is the primary device-consistent workflow. It works on desktop and mobile because an installable `onEdit` trigger watches one cell instead of relying on custom menus.
+The action-cell workflow is the primary device-consistent workflow. It works on desktop and mobile because an installable `onEdit` trigger watches one cell on each entry sheet instead of relying on custom menus.
 
 | Cell | Field |
 | --- | --- |
@@ -53,15 +57,15 @@ Supported `B13` actions:
 | Action | Behavior |
 | --- | --- |
 | `Ready` | Idle state; does nothing. |
-| `Submit Deal` | Scores the current form and appends to `Deals`. |
-| `Undo Last Deal` | Marks the latest active deal as reversed and recomputes. |
-| `Start New Rubber` | Starts the next rubber while preserving history. |
-| `Validate / Recompute` | Rebuilds scorepad state from the ledger. |
+| `Submit Score` | Scores the current form and appends to that mode's ledger. |
+| `Undo Last` | Marks the latest active row for that mode as reversed and recomputes. |
+| `Start New Rubber` | Rubber-only action that starts the next rubber while preserving history. |
+| `Validate / Recompute` | Rebuilds that mode's scorepad state from the ledger. |
 | `Clear Everything` | Clears the scorebook only if `B14` exactly equals `CLEAR EVERYTHING`. |
 
 The trigger resets `B13` to `Ready` after each action and writes success or error details into `B15`.
 
-## Sheet Input Cells
+## Rubber Input Cells
 
 | Cell | Field |
 | --- | --- |
@@ -74,11 +78,24 @@ The trigger resets `B13` to `Ready` after each action and writes success or erro
 | `B10` | Honors Type |
 | `B11` | Notes |
 
-The script owns the sheet structure. If these cells or action cells change, update `INPUT_CELLS`, `ACTION_CELLS`, the workbook builder, and this document together.
+## Duplicate Input Cells
+
+| Cell | Field |
+| --- | --- |
+| `B4` | Board # |
+| `B5` | Declarer |
+| `B6` | Vulnerability |
+| `B7` | Contract Level |
+| `B8` | Strain |
+| `B9` | Double Status |
+| `B10` | Tricks Taken |
+| `B11` | Notes |
+
+The script owns the sheet structure. If these cells or action cells change, update `RUBBER_INPUT_CELLS`, `DUPLICATE_INPUT_CELLS`, `ACTION_CELLS`, the workbook builder, and this document together.
 
 ## Source Of Truth
 
-`Deals` is append-only. Undo marks the latest active deal as `Reversed = TRUE`; it does not delete the row. Recompute ignores reversed rows and rebuilds the active rubber state from the ledger.
+`Rubber Deals` and `Duplicate Results` are append-only. Undo marks the latest active row as `Reversed = TRUE`; it does not delete the row. Recompute ignores reversed rows and rebuilds scorepads from the relevant ledger.
 
 ## Testing
 
@@ -88,7 +105,7 @@ Local scoring tests run without Google APIs:
 node scripts/run-tests.js
 ```
 
-These tests load `appsscript/ScoringEngine.gs` into a Node.js VM and verify representative made contracts, doubled penalties, game transitions, rubber bonuses, honors, and validation failures. They also verify that the trigger and menu entrypoint functions load without syntax errors.
+These tests load `appsscript/ScoringEngine.gs` into a Node.js VM and verify representative Rubber made contracts, doubled penalties, game transitions, rubber bonuses, honors, Duplicate board vulnerability, Duplicate game/partscore bonuses, Duplicate doubled scoring, and validation failures. They also verify that the trigger and menu entrypoint functions load without syntax errors.
 
 ## Workbook Template Preview
 
@@ -112,3 +129,4 @@ The `.xlsx` preview does not contain a bound Apps Script. It is for layout revie
 - Add printable rubber summaries.
 - Add a dashboard for long-term team performance across rubbers.
 - Add import/export of ledger rows between scorebooks.
+- Add Duplicate matchpoint and IMP comparison scoring above the raw contract result layer.
