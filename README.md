@@ -9,6 +9,8 @@ Bridge Score Genie is a Google Sheets-native Rubber Bridge scorebook. The sheet 
 - Multiple rubbers over time.
 - Undo last deal by marking the ledger row reversed.
 - Clear-all action for starting fresh.
+- Installable `onEdit` trigger for the same action-cell flow on desktop and Android.
+- Two-step clear-all confirmation from the sheet-native action flow.
 - Recompute action that rebuilds the scorebook from the append-only ledger.
 - Local scoring tests for the Rubber Bridge rules engine.
 - Local `.xlsx` workbook template preview for the Google Sheets tab layout.
@@ -31,12 +33,23 @@ Bridge Score Genie is a Google Sheets-native Rubber Bridge scorebook. The sheet 
 2. Open `Extensions > Apps Script`.
 3. Copy the files from `appsscript/` into the bound Apps Script project.
 4. Save the script project and run `setupWorkbook` once.
-5. Return to the Sheet and reload it.
-6. Use the `Bridge Score Genie` menu to submit deals, recompute, undo, start a new rubber, or clear everything.
+5. Run `installActionTrigger` once.
+6. Return to the Sheet and reload it.
+7. Use the `Action` cell on `Enter Deal` to submit deals, recompute, undo, start a new rubber, or clear everything.
 
-The first run will ask for Google authorization because the bound script edits the spreadsheet.
+The first trigger install will ask for Google authorization because the bound script edits the spreadsheet after user edits.
 
 `Setup Workbook` is safe to rerun as a structure refresh. It preserves existing ledger rows, config values, and in-progress form entries. Use `Clear Everything` only when you intentionally want a fresh scorebook.
+
+## Desktop And Android Use
+
+The primary workflow is the `Enter Deal` sheet:
+
+1. Fill `B4:B11`.
+2. Set `B13` to an action such as `Submit Deal`.
+3. Read the result in `B15`.
+
+For `Clear Everything`, first type `CLEAR EVERYTHING` in `B14`, then set `B13` to `Clear Everything`. The desktop menu remains available as a convenience, but the action-cell workflow is the device-consistent path.
 
 ## Local Verification
 

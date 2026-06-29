@@ -19,6 +19,23 @@ var INPUT_CELLS = {
   notes: "B11",
 };
 
+var ACTION_CELLS = {
+  action: "B13",
+  clearConfirmation: "B14",
+  status: "B15",
+};
+
+var ACTION_VALUES = [
+  "Ready",
+  "Submit Deal",
+  "Undo Last Deal",
+  "Start New Rubber",
+  "Validate / Recompute",
+  "Clear Everything",
+];
+
+var CLEAR_CONFIRMATION_TEXT = "CLEAR EVERYTHING";
+
 var DEAL_HEADERS = [
   "Timestamp",
   "Rubber ID",
@@ -59,14 +76,55 @@ function onOpen() {
     .addItem("Validate / Recompute", "validateAndRecompute")
     .addItem("Clear Everything", "clearEverythingWithConfirmation")
     .addSeparator()
+    .addItem("Install Edit Trigger", "installActionTrigger")
     .addItem("Setup Workbook", "setupWorkbook")
     .addToUi();
 }
 
 function setupWorkbook() {
   initializeWorkbook_(false);
-  validateAndRecompute();
+  validateAndRecomputeFromSheet_();
+  setActionStatus_("Workbook ready. Use Action to score from desktop or mobile.");
   logAudit_("Setup Workbook", "Workbook structure initialized or refreshed without clearing ledger data.");
+}
+
+function installActionTrigger() {
+  var spreadsheet = SpreadsheetApp.getActive();
+
+  // Replace older copies of the trigger so each edit runs the handler once.
+  ScriptApp.getProjectTriggers().forEach(function (trigger) {
+    if (trigger.getHandlerFunction() === "handleSheetEdit") {
+      ScriptApp.deleteTrigger(trigger);
+    }
+  });
+  ScriptApp.newTrigger("handleSheetEdit").forSpreadsheet(spreadsheet).onEdit().create();
+  setActionStatus_("Edit trigger installed. Use the Action cell on desktop or mobile.");
+  logAudit_("Install Edit Trigger", "Installed handleSheetEdit onEdit trigger.");
+}
+
+function installMobileTrigger() {
+  // Backward-friendly alias for users who remember the earlier mobile wording.
+  installActionTrigger();
+}
+
+function handleSheetEdit(event) {
+  if (!event || !event.range) {
+    return;
+  }
+
+  // Only the Enter Deal action cell should invoke scorebook actions.
+  var range = event.range;
+  var sheet = range.getSheet();
+  if (sheet.getName() !== SHEETS.ENTER_DEAL || range.getA1Notation() !== ACTION_CELLS.action) {
+    return;
+  }
+
+  var action = String(event.value || range.getValue() || "").trim();
+  if (!action || action === "Ready") {
+    return;
+  }
+
+  runActionCellCommand_(action);
 }
 
 function initializeWorkbook_(resetData) {
@@ -86,68 +144,50 @@ function initializeWorkbook_(resetData) {
 }
 
 function submitDealFromSheet() {
-  var lock = LockService.getDocumentLock();
-  lock.waitLock(10000);
-
   try {
-    var spreadsheet = SpreadsheetApp.getActive();
-    var config = getConfig_();
-    var currentRubberId = getCurrentRubberId_();
-    var activeDeals = readDealsForRubber_(currentRubberId);
-    var state = BridgeScoring.replayDeals(activeDeals, currentRubberId, config);
-
-    // Read the form after replay so we can reject submissions against completed rubbers.
-    var input = readDealInput_(spreadsheet);
-    var result = BridgeScoring.scoreDeal(input, state, config);
-
-    appendDealRow_(result.dealScore);
-    renderScorepad_(result.state);
-    updateRubbers_(result.state);
-    clearDealInput_(spreadsheet);
-    logAudit_("Submit Deal", "Deal " + result.dealScore.dealNumber + " scored for " + result.dealScore.scoreSide + ".");
+    var message = executeLockedAction_(submitDeal_);
+    setActionStatus_(message);
   } catch (error) {
+    setActionStatus_("Submit Deal failed: " + error.message);
     SpreadsheetApp.getUi().alert("Submit Deal failed: " + error.message);
     throw error;
-  } finally {
-    lock.releaseLock();
   }
 }
 
 function undoLastDeal() {
-  var lock = LockService.getDocumentLock();
-  lock.waitLock(10000);
-
   try {
-    var dealsSheet = SpreadsheetApp.getActive().getSheetByName(SHEETS.DEALS);
-    var currentRubberId = getCurrentRubberId_();
-    var lastRow = findLastActiveDealRow_(dealsSheet, currentRubberId);
-    if (!lastRow) {
-      SpreadsheetApp.getUi().alert("No active deal found for the current rubber.");
-      return;
-    }
-
-    // Mark the row reversed instead of deleting it so the audit trail stays intact.
-    dealsSheet.getRange(lastRow, DEAL_HEADERS.indexOf("Reversed") + 1).setValue(true);
-    validateAndRecompute();
-    logAudit_("Undo Last Deal", "Reversed ledger row " + lastRow + ".");
-  } finally {
-    lock.releaseLock();
+    var message = executeLockedAction_(undoLastDeal_);
+    setActionStatus_(message);
+  } catch (error) {
+    setActionStatus_("Undo Last Deal failed: " + error.message);
+    SpreadsheetApp.getUi().alert("Undo Last Deal failed: " + error.message);
+    throw error;
   }
 }
 
 function startNewRubber() {
-  var spreadsheet = SpreadsheetApp.getActive();
-  var configSheet = spreadsheet.getSheetByName(SHEETS.CONFIG);
-  var nextRubberId = createNextRubberId_();
-
-  // Store the new active rubber id in Config and render a clean scorepad.
-  configSheet.getRange("B4").setValue(nextRubberId);
-  renderScorepad_(BridgeScoring.createInitialState(nextRubberId));
-  clearDealInput_(spreadsheet);
-  logAudit_("Start New Rubber", "Started " + nextRubberId + ".");
+  try {
+    var message = executeLockedAction_(startNewRubber_);
+    setActionStatus_(message);
+  } catch (error) {
+    setActionStatus_("Start New Rubber failed: " + error.message);
+    SpreadsheetApp.getUi().alert("Start New Rubber failed: " + error.message);
+    throw error;
+  }
 }
 
 function validateAndRecompute() {
+  try {
+    var message = executeLockedAction_(validateAndRecomputeFromSheet_);
+    setActionStatus_(message);
+  } catch (error) {
+    setActionStatus_("Validate / Recompute failed: " + error.message);
+    SpreadsheetApp.getUi().alert("Validate / Recompute failed: " + error.message);
+    throw error;
+  }
+}
+
+function validateAndRecomputeFromSheet_() {
   var currentRubberId = getCurrentRubberId_();
   var config = getConfig_();
   var state = BridgeScoring.replayDeals(readDealsForRubber_(currentRubberId), currentRubberId, config);
@@ -156,6 +196,7 @@ function validateAndRecompute() {
   renderScorepad_(state);
   updateRubbers_(state);
   logAudit_("Validate / Recompute", "Recomputed " + currentRubberId + " from ledger.");
+  return "Recomputed " + currentRubberId + " from ledger.";
 }
 
 function clearEverythingWithConfirmation() {
@@ -169,10 +210,121 @@ function clearEverythingWithConfirmation() {
     return;
   }
 
+  var message = executeLockedAction_(clearEverything_);
+  setActionStatus_(message);
+}
+
+function submitDeal_() {
+  var spreadsheet = SpreadsheetApp.getActive();
+  var config = getConfig_();
+  var currentRubberId = getCurrentRubberId_();
+  var activeDeals = readDealsForRubber_(currentRubberId);
+  var state = BridgeScoring.replayDeals(activeDeals, currentRubberId, config);
+
+  // Read the form after replay so we can reject submissions against completed rubbers.
+  var input = readDealInput_(spreadsheet);
+  var result = BridgeScoring.scoreDeal(input, state, config);
+
+  appendDealRow_(result.dealScore);
+  renderScorepad_(result.state);
+  updateRubbers_(result.state);
+  clearDealInput_(spreadsheet);
+  logAudit_("Submit Deal", "Deal " + result.dealScore.dealNumber + " scored for " + result.dealScore.scoreSide + ".");
+  return "Deal " + result.dealScore.dealNumber + " scored for " + result.dealScore.scoreSide + ".";
+}
+
+function undoLastDeal_() {
+  var dealsSheet = SpreadsheetApp.getActive().getSheetByName(SHEETS.DEALS);
+  var currentRubberId = getCurrentRubberId_();
+  var lastRow = findLastActiveDealRow_(dealsSheet, currentRubberId);
+  if (!lastRow) {
+    throw new Error("No active deal found for the current rubber.");
+  }
+
+  // Mark the row reversed instead of deleting it so the audit trail stays intact.
+  dealsSheet.getRange(lastRow, DEAL_HEADERS.indexOf("Reversed") + 1).setValue(true);
+  validateAndRecomputeFromSheet_();
+  logAudit_("Undo Last Deal", "Reversed ledger row " + lastRow + ".");
+  return "Reversed the latest active deal for " + currentRubberId + ".";
+}
+
+function startNewRubber_() {
+  var spreadsheet = SpreadsheetApp.getActive();
+  var configSheet = spreadsheet.getSheetByName(SHEETS.CONFIG);
+  var nextRubberId = createNextRubberId_();
+
+  // Store the new active rubber id in Config and render a clean scorepad.
+  configSheet.getRange("B4").setValue(nextRubberId);
+  renderScorepad_(BridgeScoring.createInitialState(nextRubberId));
+  clearDealInput_(spreadsheet);
+  logAudit_("Start New Rubber", "Started " + nextRubberId + ".");
+  return "Started " + nextRubberId + ".";
+}
+
+function clearEverything_() {
   // Clear owned data sheets and return the workbook to its initial rubber.
   initializeWorkbook_(true);
   renderScorepad_(BridgeScoring.createInitialState("R-0001"));
+  setActionStatus_("Workbook data cleared.");
   logAudit_("Clear Everything", "Workbook data cleared.");
+  return "Workbook data cleared.";
+}
+
+function executeLockedAction_(actionFunction) {
+  var lock = LockService.getDocumentLock();
+  lock.waitLock(10000);
+
+  // Serialize sheet mutations so desktop and mobile edits cannot overlap.
+  try {
+    return actionFunction();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function runActionCellCommand_(action) {
+  try {
+    setActionStatus_("Running: " + action);
+    var message = executeLockedAction_(function () {
+      return performActionCellCommand_(action);
+    });
+    resetActionCell_();
+    setActionStatus_(message);
+  } catch (error) {
+    resetActionCell_();
+    setActionStatus_("Action failed: " + error.message);
+    logAudit_("Action Failed", action + ": " + error.message);
+  }
+}
+
+function performActionCellCommand_(action) {
+  // Route sheet-native action values to the same core functions used by the menu.
+  if (action === "Submit Deal") {
+    return submitDeal_();
+  }
+  if (action === "Undo Last Deal") {
+    return undoLastDeal_();
+  }
+  if (action === "Start New Rubber") {
+    return startNewRubber_();
+  }
+  if (action === "Validate / Recompute") {
+    return validateAndRecomputeFromSheet_();
+  }
+  if (action === "Clear Everything") {
+    return clearEverythingFromActionCell_();
+  }
+  throw new Error("Unsupported action: " + action + ".");
+}
+
+function clearEverythingFromActionCell_() {
+  var sheet = SpreadsheetApp.getActive().getSheetByName(SHEETS.ENTER_DEAL);
+  var confirmation = String(sheet.getRange(ACTION_CELLS.clearConfirmation).getValue() || "").trim();
+  if (confirmation !== CLEAR_CONFIRMATION_TEXT) {
+    throw new Error("Type " + CLEAR_CONFIRMATION_TEXT + " in " + ACTION_CELLS.clearConfirmation + " before clearing everything.");
+  }
+  sheet.getRange(ACTION_CELLS.clearConfirmation).clearContent();
+  return clearEverything_();
 }
 
 function getOrCreateSheet_(spreadsheet, name) {
@@ -232,6 +384,9 @@ function setupEnterDealSheet_(spreadsheet, resetData) {
     honorsTeam: "None",
     honorsType: "None",
     notes: "",
+    action: "Ready",
+    clearConfirmation: "",
+    status: "Workbook ready. Use Action to score from desktop or mobile.",
   };
 
   // Preserve an in-progress form when setup is used to repair workbook structure.
@@ -239,6 +394,11 @@ function setupEnterDealSheet_(spreadsheet, resetData) {
     Object.keys(INPUT_CELLS).forEach(function (key) {
       existing[key] = sheet.getRange(INPUT_CELLS[key]).getValue();
     });
+    if (sheet.getLastRow() >= 15) {
+      existing.action = sheet.getRange(ACTION_CELLS.action).getValue() || "Ready";
+      existing.clearConfirmation = sheet.getRange(ACTION_CELLS.clearConfirmation).getValue() || "";
+      existing.status = sheet.getRange(ACTION_CELLS.status).getValue() || existing.status;
+    }
     existing.honorsTeam = existing.honorsTeam || "None";
     existing.honorsType = existing.honorsType || "None";
   }
@@ -247,7 +407,7 @@ function setupEnterDealSheet_(spreadsheet, resetData) {
 
   // Lay out the fixed form cells used by submitDealFromSheet.
   sheet.getRange("A1:D1").merge().setValue("Bridge Score Genie - Enter Deal");
-  sheet.getRange("A3:B11").setValues([
+  sheet.getRange("A3:B15").setValues([
     ["Field", "Value"],
     ["Declaring Team", existing.declaringTeam],
     ["Contract Level", existing.level],
@@ -257,19 +417,27 @@ function setupEnterDealSheet_(spreadsheet, resetData) {
     ["Honors Team", existing.honorsTeam],
     ["Honors Type", existing.honorsType],
     ["Notes", existing.notes],
+    ["", ""],
+    ["Action", existing.action],
+    ["Clear Confirmation", existing.clearConfirmation],
+    ["Status", existing.status],
   ]);
-  sheet.getRange("D3:D8").setValues([
-    ["Use Bridge Score Genie > Submit Deal after completing the form."],
+  sheet.getRange("D3:D10").setValues([
+    ["Fill the deal fields, then set Action to Submit Deal."],
+    ["The installable edit trigger makes Action work on desktop and mobile."],
     ["Honor Mode defaults to ON in Config."],
-    ["Use Undo Last Deal if a submitted hand was entered incorrectly."],
+    ["Undo Last Deal reverses the latest active ledger row."],
     ["Start New Rubber preserves history and begins the next rubber."],
-    ["Clear Everything removes all scorebook history after confirmation."],
+    ["Clear Everything requires typing CLEAR EVERYTHING first."],
+    ["Status shows success or validation errors after each action."],
     ["The Deals sheet is the source of truth."],
   ]);
 
   sheet.getRange("A1:D1").setFontWeight("bold").setFontSize(14).setBackground("#1F4E79").setFontColor("#FFFFFF");
   sheet.getRange("A3:B3").setFontWeight("bold").setBackground("#D9EAF7");
-  sheet.getRange("D3:D8").setWrap(true).setBackground("#F6F8FA");
+  sheet.getRange("A13:B15").setBackground("#F6F8FA");
+  sheet.getRange("B15").setWrap(true);
+  sheet.getRange("D3:D10").setWrap(true).setBackground("#F6F8FA");
   sheet.setColumnWidths(1, 1, 160);
   sheet.setColumnWidths(2, 1, 180);
   sheet.setColumnWidths(4, 1, 360);
@@ -283,6 +451,7 @@ function setupEnterDealSheet_(spreadsheet, resetData) {
   sheet.getRange(INPUT_CELLS.tricksTaken).setDataValidation(SpreadsheetApp.newDataValidation().requireNumberBetween(0, 13).build());
   sheet.getRange(INPUT_CELLS.honorsTeam).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(["None", "Team A", "Team B"], true).build());
   sheet.getRange(INPUT_CELLS.honorsType).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(["None", "Four Trump Honors", "Five Trump Honors", "Four Aces at No Trump"], true).build());
+  sheet.getRange(ACTION_CELLS.action).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(ACTION_VALUES, true).build());
 }
 
 function setupDealsSheet_(spreadsheet, resetData) {
@@ -381,6 +550,24 @@ function clearDealInput_(spreadsheet) {
   ]).clearContent();
   sheet.getRange(INPUT_CELLS.honorsTeam).setValue("None");
   sheet.getRange(INPUT_CELLS.honorsType).setValue("None");
+}
+
+function resetActionCell_() {
+  var sheet = SpreadsheetApp.getActive().getSheetByName(SHEETS.ENTER_DEAL);
+  if (!sheet) {
+    return;
+  }
+  sheet.getRange(ACTION_CELLS.action).setValue("Ready");
+}
+
+function setActionStatus_(message) {
+  var sheet = SpreadsheetApp.getActive().getSheetByName(SHEETS.ENTER_DEAL);
+  if (!sheet) {
+    return;
+  }
+
+  // Put trigger and menu feedback in a cell so Android users see the result.
+  sheet.getRange(ACTION_CELLS.status).setValue(new Date().toLocaleString() + " - " + message);
 }
 
 function getConfig_() {

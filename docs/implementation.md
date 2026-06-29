@@ -6,7 +6,7 @@
 | --- | --- |
 | `appsscript/appsscript.json` | Bound Apps Script manifest. |
 | `appsscript/ScoringEngine.gs` | Pure Rubber Bridge scoring engine. |
-| `appsscript/SheetService.gs` | Google Sheets setup, menu actions, ledger IO, and rendering. |
+| `appsscript/SheetService.gs` | Google Sheets setup, menu actions, installable edit trigger, ledger IO, and rendering. |
 
 ## Installing Into Google Sheets
 
@@ -18,9 +18,11 @@
 6. Save the Apps Script project.
 7. Run `setupWorkbook`.
 8. Approve the requested Google permissions.
-9. Reload the Sheet.
+9. Run `installActionTrigger`.
+10. Approve the requested Google permissions.
+11. Reload the Sheet.
 
-After reload, the menu `Bridge Score Genie` appears.
+After reload, the menu `Bridge Score Genie` appears. The `Enter Deal` action cell also works from desktop and Android once the installable trigger is installed.
 
 ## Menu Actions
 
@@ -31,9 +33,33 @@ After reload, the menu `Bridge Score Genie` appears.
 | Start New Rubber | `startNewRubber` |
 | Validate / Recompute | `validateAndRecompute` |
 | Clear Everything | `clearEverythingWithConfirmation` |
+| Install Edit Trigger | `installActionTrigger` |
 | Setup Workbook | `setupWorkbook` |
 
 `setupWorkbook` is non-destructive. It refreshes headers, formatting, and validation while preserving ledger rows, configuration values, and any in-progress form entries. `clearEverythingWithConfirmation` is the only action that resets scorebook history.
+
+## Sheet-Native Actions
+
+The action-cell workflow is the primary device-consistent workflow. It works on desktop and mobile because an installable `onEdit` trigger watches one cell instead of relying on custom menus.
+
+| Cell | Field |
+| --- | --- |
+| `B13` | Action dropdown |
+| `B14` | Clear confirmation text |
+| `B15` | Status/result message |
+
+Supported `B13` actions:
+
+| Action | Behavior |
+| --- | --- |
+| `Ready` | Idle state; does nothing. |
+| `Submit Deal` | Scores the current form and appends to `Deals`. |
+| `Undo Last Deal` | Marks the latest active deal as reversed and recomputes. |
+| `Start New Rubber` | Starts the next rubber while preserving history. |
+| `Validate / Recompute` | Rebuilds scorepad state from the ledger. |
+| `Clear Everything` | Clears the scorebook only if `B14` exactly equals `CLEAR EVERYTHING`. |
+
+The trigger resets `B13` to `Ready` after each action and writes success or error details into `B15`.
 
 ## Sheet Input Cells
 
@@ -48,7 +74,7 @@ After reload, the menu `Bridge Score Genie` appears.
 | `B10` | Honors Type |
 | `B11` | Notes |
 
-The script owns the sheet structure. If these cells change, update `INPUT_CELLS` in `SheetService.gs`, the workbook builder, and this document together.
+The script owns the sheet structure. If these cells or action cells change, update `INPUT_CELLS`, `ACTION_CELLS`, the workbook builder, and this document together.
 
 ## Source Of Truth
 
@@ -62,7 +88,7 @@ Local scoring tests run without Google APIs:
 node scripts/run-tests.js
 ```
 
-These tests load `appsscript/ScoringEngine.gs` into a Node.js VM and verify representative made contracts, doubled penalties, game transitions, rubber bonuses, honors, and validation failures.
+These tests load `appsscript/ScoringEngine.gs` into a Node.js VM and verify representative made contracts, doubled penalties, game transitions, rubber bonuses, honors, and validation failures. They also verify that the trigger and menu entrypoint functions load without syntax errors.
 
 ## Workbook Template Preview
 

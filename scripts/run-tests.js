@@ -49,6 +49,9 @@ test("scores a made 4 Hearts contract as game", () => {
 test("loads Apps Script sheet service functions", () => {
   assert.equal(typeof sandbox.setupWorkbook, "function");
   assert.equal(typeof sandbox.submitDealFromSheet, "function");
+  assert.equal(typeof sandbox.installActionTrigger, "function");
+  assert.equal(typeof sandbox.installMobileTrigger, "function");
+  assert.equal(typeof sandbox.handleSheetEdit, "function");
   assert.equal(typeof sandbox.clearEverythingWithConfirmation, "function");
 });
 

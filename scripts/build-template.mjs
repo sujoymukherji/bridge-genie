@@ -44,7 +44,7 @@ const audit = workbook.worksheets.add("Audit");
 
 // Build a sheet-native entry form matching INPUT_CELLS in SheetService.gs.
 title(enterDeal, "A1:D1", "Bridge Score Genie - Enter Deal");
-enterDeal.getRange("A3:B11").values = [
+enterDeal.getRange("A3:B15").values = [
   ["Field", "Value"],
   ["Declaring Team", ""],
   ["Contract Level", ""],
@@ -54,18 +54,26 @@ enterDeal.getRange("A3:B11").values = [
   ["Honors Team", "None"],
   ["Honors Type", "None"],
   ["Notes", ""],
+  ["", ""],
+  ["Action", "Ready"],
+  ["Clear Confirmation", ""],
+  ["Status", "Workbook ready. Use Action to score from desktop or mobile."],
 ];
-enterDeal.getRange("D3:D8").values = [
-  ["Use Bridge Score Genie > Submit Deal after completing the form."],
+enterDeal.getRange("D3:D10").values = [
+  ["Fill the deal fields, then set Action to Submit Deal."],
+  ["The installable edit trigger makes Action work on desktop and mobile."],
   ["Honor Mode defaults to ON in Config."],
-  ["Use Undo Last Deal if a submitted hand was entered incorrectly."],
+  ["Undo Last Deal reverses the latest active ledger row."],
   ["Start New Rubber preserves history and begins the next rubber."],
-  ["Clear Everything removes all scorebook history after confirmation."],
+  ["Clear Everything requires typing CLEAR EVERYTHING first."],
+  ["Status shows success or validation errors after each action."],
   ["The Deals sheet is the source of truth."],
 ];
 header(enterDeal.getRange("A3:B3"));
 body(enterDeal.getRange("A4:B11"));
-enterDeal.getRange("D3:D8").format = { fill: "#F6F8FA", wrapText: true };
+enterDeal.getRange("A13:B15").format = { fill: "#F6F8FA", borders: { preset: "outside", style: "thin", color: "#D7DEE8" } };
+enterDeal.getRange("B15").format.wrapText = true;
+enterDeal.getRange("D3:D10").format = { fill: "#F6F8FA", wrapText: true };
 enterDeal.freezePanes.freezeRows(3);
 enterDeal.getRange("A:A").format.columnWidthPx = 160;
 enterDeal.getRange("B:B").format.columnWidthPx = 180;
@@ -208,4 +216,3 @@ console.log(formulaErrors.ndjson);
 const output = await SpreadsheetFile.exportXlsx(workbook);
 await output.save(outputPath);
 console.log(`Saved ${outputPath}`);
-

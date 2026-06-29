@@ -14,6 +14,7 @@ Create a simple Google Sheets-native Rubber Bridge points calculator that player
 | Honors | Toggleable, default `ON` |
 | Rubbers | Multiple rubbers over time |
 | Reset | Clear-all option with confirmation |
+| Device support | Installable `onEdit` trigger through sheet action cells |
 | Distribution | Copy/share a Google Sheet template |
 
 ## Workbook Tabs
@@ -32,12 +33,13 @@ Create a simple Google Sheets-native Rubber Bridge points calculator that player
 
 1. Player opens the shared Google Sheet.
 2. Player enters contract details on `Enter Deal`.
-3. Player uses `Bridge Score Genie > Submit Deal`.
-4. Script validates the input.
+3. Player sets `Action` to `Submit Deal`.
+4. Installable `onEdit` trigger validates the input.
 5. Script scores the deal using the pure scoring engine.
 6. Script appends a row to `Deals`.
 7. Script recomputes the active rubber from non-reversed ledger rows.
 8. Script refreshes `Scorepad`, `Rubbers`, and `Audit`.
+9. Script resets `Action` to `Ready` and writes the result to `Status`.
 
 ## Data Model
 
@@ -54,6 +56,14 @@ Create a simple Google Sheets-native Rubber Bridge points calculator that player
 | Honors Team | `Team A` | Optional. |
 | Honors Type | `None` | None, four trump honors, five trump honors, or four aces in NT. |
 | Notes | `Made exactly` | Optional free text. |
+
+### Action Cells
+
+| Cell | Purpose |
+| --- | --- |
+| `B13` | Action dropdown watched by the installable edit trigger. |
+| `B14` | Clear-all confirmation; must equal `CLEAR EVERYTHING`. |
+| `B15` | Status/result message for desktop and mobile users. |
 
 ### State
 
@@ -73,13 +83,14 @@ The scoring engine derives state from the ledger:
 
 ```mermaid
 flowchart TD
-  A["Read Enter Deal form"] --> B["Validate input"]
-  B --> C["Append pending deal to ledger"]
-  C --> D["Recompute active rubber from ledger"]
-  D --> E["Score each deal in order"]
-  E --> F["Update Scorepad"]
-  F --> G["Update Rubbers summary"]
-  G --> H["Write audit event"]
+  A["User edits Action cell"] --> B["Installable onEdit trigger"]
+  B --> C["Route selected action"]
+  C --> D["Validate input or confirmation"]
+  D --> E["Append or mutate ledger"]
+  E --> F["Recompute active rubber from ledger"]
+  F --> G["Update Scorepad and Rubbers"]
+  G --> H["Reset Action and write Status"]
+  H --> I["Write audit event"]
 ```
 
 ## Implementation Impact Analysis
@@ -93,6 +104,7 @@ Future code changes should consider these impact areas:
 | Scoring rules | Update `appsscript/ScoringEngine.gs`, tests, and `docs/rubber-bridge-rules.md` together. |
 | Sheet layout | Update `appsscript/SheetService.gs`, `scripts/build-template.mjs`, and setup docs together. |
 | Input cells | Update `INPUT_CELLS`, workbook template, and user instructions together. |
+| Action cells | Update `ACTION_CELLS`, trigger handler, workbook template, tests, and docs together. |
 | Ledger columns | Update headers, append logic, recompute parser, tests, and docs together. |
 | Honors behavior | Update config defaults, validation, scoring engine, and rules docs together. |
 | Multiple rubber behavior | Update recompute logic, `Rubbers` summary, and clear/start actions together. |
@@ -102,6 +114,6 @@ Future code changes should consider these impact areas:
 - Use a pure scoring function and a sheet service wrapper instead of scattering scoring formulas across tabs.
 - Keep `Deals` append-only so recompute and audit are reliable.
 - Use fixed input cells for MVP so users have a stable form.
+- Use installable edit triggers for device-consistent actions instead of mobile-unfriendly custom menus.
 - Avoid a sidebar until the sheet-native workflow proves insufficient.
 - Avoid Marketplace packaging because sharing/copying a template is the desired deployment model.
-
