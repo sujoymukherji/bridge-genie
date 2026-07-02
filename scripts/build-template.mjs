@@ -33,12 +33,16 @@ function body(range) {
   };
 }
 
-function styleEntrySheet(sheet) {
+function styleEntrySheet(sheet, mode) {
+  const actionBlock = mode === "Chicago" ? "A16:B18" : "A13:B15";
+  const statusCell = mode === "Chicago" ? "B18" : "B15";
+
   header(sheet.getRange("A3:B3"));
-  body(sheet.getRange("A4:B11"));
-  sheet.getRange("A13:B15").format = { fill: "#F6F8FA", borders: { preset: "outside", style: "thin", color: "#D7DEE8" } };
-  sheet.getRange("B15").format.wrapText = true;
-  sheet.getRange("D3:D10").format = { fill: "#F6F8FA", wrapText: true };
+  body(sheet.getRange(mode === "Chicago" ? "A4:B14" : "A4:B11"));
+  sheet.getRange(actionBlock).format = { fill: "#F6F8FA", borders: { preset: "outside", style: "thin", color: "#D7DEE8" } };
+  sheet.getRange(statusCell).format.wrapText = true;
+  sheet.getRange(statusCell).format.rowHeightPx = 56;
+  sheet.getRange("D3:D12").format = { fill: "#F6F8FA", wrapText: true };
   sheet.freezePanes.freezeRows(3);
   sheet.getRange("A:A").format.columnWidthPx = 160;
   sheet.getRange("B:B").format.columnWidthPx = 260;
@@ -73,38 +77,43 @@ function buildRubberEntry(sheet) {
     ["Status shows success or validation errors after each action."],
     ["Rubber Deals is the source of truth for this mode."],
   ];
-  styleEntrySheet(sheet);
+  styleEntrySheet(sheet, "Rubber");
 }
 
-function buildDuplicateEntry(sheet) {
-  // Build a sheet-native Duplicate entry form matching DUPLICATE_INPUT_CELLS.
-  title(sheet, "A1:D1", "Bridge Score Genie - Duplicate Entry");
-  sheet.getRange("A3:B15").values = [
+function buildChicagoEntry(sheet) {
+  // Build a sheet-native Chicago entry form matching CHICAGO_INPUT_CELLS.
+  title(sheet, "A1:D1", "Bridge Score Genie - Chicago Entry");
+  sheet.getRange("A3:B18").values = [
     ["Field", "Value"],
-    ["Board #", ""],
+    ["Set #", ""],
+    ["Deal #", ""],
+    ["Dealer", ""],
     ["Declarer", ""],
-    ["Vulnerability", "Auto"],
     ["Contract Level", ""],
     ["Strain", ""],
     ["Double Status", ""],
     ["Tricks Taken", ""],
+    ["Honors Team", "None"],
+    ["Honors Type", "None"],
     ["Notes", ""],
     ["", ""],
     ["Action", "Ready"],
     ["Clear Confirmation", ""],
-    ["Status", "Duplicate ready. Use Action to score from desktop or mobile."],
+    ["Status", "Chicago ready. Use Action to score from desktop or mobile."],
   ];
-  sheet.getRange("D3:D10").values = [
-    ["Fill the Duplicate fields, then set Action to Submit Score."],
-    ["Duplicate scoring is a one-board contract score, not matchpoints or IMPs."],
-    ["Vulnerability can be Auto from Board # or manually selected."],
-    ["No honors, below-line games, or rubber bonuses apply in Duplicate."],
-    ["Undo Last reverses the latest active Duplicate result row."],
+  sheet.getRange("D3:D12").values = [
+    ["Fill the Chicago fields, then set Action to Submit Score."],
+    ["Set #, Deal #, and Dealer are editable suggestions after the first score."],
+    ["If sequence fields are blank on submit, the script uses the next ledger suggestion."],
+    ["Vulnerability is fixed by Chicago rules: deal 1 none, deals 2-3 dealer side, deal 4 both."],
+    ["Part-scores carry within a set and can complete a game later."],
+    ["Deal 4 awards 100 only for a made final part-score that does not complete game."],
+    ["Undo Last reverses the latest active Chicago deal row."],
     ["Clear Everything requires typing CLEAR EVERYTHING first."],
     ["Status shows success or validation errors after each action."],
-    ["Duplicate Results is the source of truth for this mode."],
+    ["Chicago Deals is the source of truth for this mode."],
   ];
-  styleEntrySheet(sheet);
+  styleEntrySheet(sheet, "Chicago");
 }
 
 function styleScorepad(sheet, titleRange, headerRanges) {
@@ -116,23 +125,23 @@ function styleScorepad(sheet, titleRange, headerRanges) {
     header(sheet.getRange(range));
   }
   sheet.freezePanes.freezeRows(1);
-  sheet.getRange("A:H").format.columnWidthPx = 150;
+  sheet.getRange("A:I").format.columnWidthPx = 150;
 }
 
 const workbook = Workbook.create();
 const rubberEntry = workbook.worksheets.add("Rubber Entry");
-const duplicateEntry = workbook.worksheets.add("Duplicate Entry");
+const chicagoEntry = workbook.worksheets.add("Chicago Entry");
 const rubberScorepad = workbook.worksheets.add("Rubber Scorepad");
-const duplicateScorepad = workbook.worksheets.add("Duplicate Scorepad");
+const chicagoScorepad = workbook.worksheets.add("Chicago Scorepad");
 const rubberDeals = workbook.worksheets.add("Rubber Deals");
-const duplicateResults = workbook.worksheets.add("Duplicate Results");
+const chicagoDeals = workbook.worksheets.add("Chicago Deals");
 const rubbers = workbook.worksheets.add("Rubbers");
 const config = workbook.worksheets.add("Config");
 const rules = workbook.worksheets.add("Rules");
 const audit = workbook.worksheets.add("Audit");
 
 buildRubberEntry(rubberEntry);
-buildDuplicateEntry(duplicateEntry);
+buildChicagoEntry(chicagoEntry);
 
 // Build the current-rubber scorepad view.
 title(rubberScorepad, "A1:E1", "Bridge Score Genie - Rubber Scorepad");
@@ -156,17 +165,19 @@ body(rubberScorepad.getRange("A3:E8"));
 body(rubberScorepad.getRange("A10:C14"));
 styleScorepad(rubberScorepad, "A1:E1", ["A5:C5", "A10:C10", "A17:F17"]);
 
-// Build the Duplicate contract-score summary view.
-title(duplicateScorepad, "A1:F1", "Bridge Score Genie - Duplicate Scorepad");
-duplicateScorepad.getRange("A3:F6").values = [
-  ["Result Count", 0, "", "Unique Boards", 0, ""],
-  ["Total NS Raw", 0, "", "Total EW Raw", 0, ""],
-  ["Scoring Layer", "Contract Score", "", "Comparison", "Not yet applied", ""],
-  ["", "", "", "", "", ""],
+// Build the Chicago four-deal-set summary view.
+title(chicagoScorepad, "A1:H1", "Bridge Score Genie - Chicago Scorepad");
+chicagoScorepad.getRange("A3:H7").values = [
+  ["Deals Scored", 0, "", "Sets", 0, "", "Completed Sets", 0],
+  ["Overall NS", 0, "", "Overall EW", 0, "", "Leader", "-"],
+  ["Current Set", 1, "", "Status", "In Progress", "", "Winner", "-"],
+  ["Set Partscore NS", 0, "", "Set Partscore EW", 0, "", "", ""],
+  ["Set Total NS", 0, "", "Set Total EW", 0, "", "", ""],
 ];
-duplicateScorepad.getRange("A8:H8").values = [["Board #", "Declarer", "Contract", "Vulnerability", "Tricks", "NS Score", "EW Score", "Notes"]];
-body(duplicateScorepad.getRange("A3:F6"));
-styleScorepad(duplicateScorepad, "A1:F1", ["A8:H8"]);
+chicagoScorepad.getRange("A10:I10").values = [["Set", "Deal", "Dealer", "Declarer", "Contract", "Vulnerability", "Tricks", "NS Score", "EW Score"]];
+chicagoScorepad.getRange("A21:G21").values = [["Set", "Deals", "Status", "Winner", "NS Total", "EW Total", "Partscore Carryover"]];
+body(chicagoScorepad.getRange("A3:H7"));
+styleScorepad(chicagoScorepad, "A1:H1", ["A10:I10", "A21:G21"]);
 
 // Build the append-only Rubber deal ledger.
 const rubberDealHeaders = [
@@ -203,10 +214,12 @@ header(rubberDeals.getRangeByIndexes(0, 0, 1, rubberDealHeaders.length));
 rubberDeals.freezePanes.freezeRows(1);
 rubberDeals.getRange("A:AA").format.columnWidthPx = 130;
 
-// Build the append-only Duplicate result ledger.
-const duplicateResultHeaders = [
+// Build the append-only Chicago deal ledger.
+const chicagoDealHeaders = [
   "Timestamp",
-  "Board #",
+  "Set #",
+  "Deal #",
+  "Dealer",
   "Declarer",
   "Declaring Side",
   "Vulnerability",
@@ -218,20 +231,30 @@ const duplicateResultHeaders = [
   "Made",
   "Score NS",
   "Score EW",
-  "Raw Score Declarer",
   "Contract Points",
   "Overtricks",
   "Penalty",
   "Insult",
-  "Game/Partscore Bonus",
+  "Game Bonus",
+  "Partscore Bonus",
   "Slam",
+  "Honors Team",
+  "Honors Type",
+  "Honors",
+  "Game Completed",
+  "Set Completed",
+  "Winner",
+  "Partscore NS",
+  "Partscore EW",
+  "Total NS",
+  "Total EW",
   "Notes",
   "Reversed",
 ];
-duplicateResults.getRangeByIndexes(0, 0, 1, duplicateResultHeaders.length).values = [duplicateResultHeaders];
-header(duplicateResults.getRangeByIndexes(0, 0, 1, duplicateResultHeaders.length));
-duplicateResults.freezePanes.freezeRows(1);
-duplicateResults.getRange("A:V").format.columnWidthPx = 130;
+chicagoDeals.getRangeByIndexes(0, 0, 1, chicagoDealHeaders.length).values = [chicagoDealHeaders];
+header(chicagoDeals.getRangeByIndexes(0, 0, 1, chicagoDealHeaders.length));
+chicagoDeals.freezePanes.freezeRows(1);
+chicagoDeals.getRange("A:AH").format.columnWidthPx = 130;
 
 // Build the rubber summary tab.
 rubbers.getRange("A1:H1").values = [["Rubber ID", "Status", "Winner", "Games Team A", "Games Team B", "Total Team A", "Total Team B", "Updated At"]];
@@ -262,10 +285,10 @@ rules.getRange("A2:C18").values = [
   ["Rubber", "100+ below-line points wins a game", "Current partials reset after each game"],
   ["Rubber", "Two games wins rubber", "Bonus is 700 if opponents have no game, otherwise 500"],
   ["Rubber", "Honors may score above the line", "Controlled by Config Honor Mode"],
-  ["Duplicate", "Each board is scored independently", "No accumulated games, honors, or rubber bonuses"],
-  ["Duplicate", "Partscore bonus is 50", "When made contract points are below 100"],
-  ["Duplicate", "Game bonus is 300 not vulnerable, 500 vulnerable", "When made contract points are 100+"],
-  ["Duplicate", "Board vulnerability can be Auto", "Auto uses the standard 16-board vulnerability cycle"],
+  ["Chicago", "Each set has four counted deals", "Pass-out redeals are not entered as counted deals"],
+  ["Chicago", "Vulnerability is preset by deal", "Deal 1 none; deals 2-3 dealer side; deal 4 both"],
+  ["Chicago", "Part-scores carry within the set", "Carryover can combine with a later part-score to complete game"],
+  ["Chicago", "Final part-score bonus is 100", "Only when deal 4 is made and does not complete game"],
   ["Minors", "20 per odd trick", "Clubs and Diamonds"],
   ["Majors", "30 per odd trick", "Hearts and Spades"],
   ["No Trump", "40 first odd trick, 30 later", "Undoubled overtricks score 30"],
@@ -274,13 +297,14 @@ rules.getRange("A2:C18").values = [
   ["Small slam", "500 not vulnerable, 750 vulnerable", "Bid and made"],
   ["Grand slam", "1000 not vulnerable, 1500 vulnerable", "Bid and made"],
   ["Source", "https://en.wikipedia.org/wiki/Bridge_scoring", "Scoring reference"],
-  ["Source", "https://en.wikipedia.org/wiki/Duplicate_bridge", "Duplicate format reference"],
+  ["Source", "https://en.wikipedia.org/wiki/Chicago_(bridge_card_game)", "Chicago format reference"],
 ];
 header(rules.getRange("A2:C2"));
 body(rules.getRange("A3:C18"));
 rules.getRange("A:C").format.wrapText = true;
 rules.getRange("A:A").format.columnWidthPx = 170;
-rules.getRange("B:C").format.columnWidthPx = 360;
+rules.getRange("B:B").format.columnWidthPx = 360;
+rules.getRange("C:C").format.columnWidthPx = 430;
 
 // Build operational audit tab.
 audit.getRange("A1:C1").values = [["Timestamp", "Action", "Details"]];
@@ -290,14 +314,14 @@ audit.getRange("A:A").format.columnWidthPx = 180;
 audit.getRange("B:B").format.columnWidthPx = 180;
 audit.getRange("C:C").format.columnWidthPx = 560;
 
-for (const sheet of [rubberEntry, duplicateEntry, rubberScorepad, duplicateScorepad, rubberDeals, duplicateResults, rubbers, config, rules, audit]) {
+for (const sheet of [rubberEntry, chicagoEntry, rubberScorepad, chicagoScorepad, rubberDeals, chicagoDeals, rubbers, config, rules, audit]) {
   sheet.showGridLines = false;
 }
 
 await fs.mkdir(outputDir, { recursive: true });
 
 // Render representative tabs before export so layout regressions fail during local build.
-for (const sheetName of ["Rubber Entry", "Duplicate Entry", "Rubber Scorepad", "Duplicate Scorepad", "Config", "Rules"]) {
+for (const sheetName of ["Rubber Entry", "Chicago Entry", "Rubber Scorepad", "Chicago Scorepad", "Config", "Rules"]) {
   const preview = await workbook.render({ sheetName, autoCrop: "all", scale: 1, format: "png" });
   await fs.writeFile(path.join(outputDir, `${sheetName.toLowerCase().replaceAll(" ", "-")}.png`), new Uint8Array(await preview.arrayBuffer()));
 }

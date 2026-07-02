@@ -1,6 +1,6 @@
 # Bridge Scoring Rules Captured
 
-This document records the Rubber Bridge and Duplicate Bridge contract scoring rules used by Bridge Score Genie. It is intentionally short and implementation-oriented.
+This document records the Rubber Bridge and Chicago Bridge scoring rules used by Bridge Score Genie. It is intentionally short and implementation-oriented.
 
 ## Contract Trick Values
 
@@ -14,7 +14,7 @@ This document records the Rubber Bridge and Duplicate Bridge contract scoring ru
 
 Doubled contracts multiply contract trick points by `2`; redoubled contracts multiply them by `4`.
 
-In Rubber Bridge, made contract trick points go below the line. In Duplicate Bridge, made contract trick points are part of the single raw board score.
+In Rubber Bridge, made contract trick points go below the line. In Chicago, contract points count toward game within the current four-deal set and may carry as part-scores until a game is completed or the set ends.
 
 ## Game And Rubber
 
@@ -68,27 +68,34 @@ Honors are controlled by the `Config` sheet. The MVP default is `ON`.
 
 Honors score above the line for the side that held the honors.
 
-## Duplicate Contract Scoring
+## Chicago Scoring
 
-Duplicate scoring is stateless by board. The implementation calculates raw contract score only; it does not yet apply matchpoints or IMPs.
+Chicago scoring is stateful within each four-deal set. The implementation does not apply matchpoints or IMPs.
 
-- Vulnerability comes from the board number when `Auto` is selected, or from the manually selected value `None`, `NS`, `EW`, or `Both`.
-- No honors are scored.
-- No below-line games, accumulated partials, or rubber bonuses are scored.
-- A made contract receives contract points, overtricks, insult bonus if doubled/redoubled, slam bonus if applicable, and either partscore or game bonus.
-- A defeated contract scores penalty points for the defending side.
+- A set has four counted deals.
+- Deal 1: neither side vulnerable.
+- Deals 2 and 3: only the dealer's side vulnerable.
+- Deal 4: both sides vulnerable.
+- Pass-out redeals are not entered as counted deals.
+- Contract points can carry as part-scores within the set.
+- A later made contract can combine with a carried part-score to complete game.
+- When game is completed, both sides' carried part-scores reset.
+- A made final-deal part-score that does not complete game receives a 100 bonus.
+- Part-scores on deals 1 through 3 do not receive a part-score bonus by themselves.
+- Honors are supported when Honor Mode is `ON`.
+- No rubber bonus is scored.
 
-| Made Contract Bonus | Not Vulnerable | Vulnerable |
+| Chicago Bonus | Not Vulnerable | Vulnerable |
 | --- | ---: | ---: |
-| Partscore | 50 | 50 |
-| Game | 300 | 500 |
+| Game completed | 300 | 500 |
+| Final-deal uncompleted part-score | 100 | 100 |
 
-Game bonus applies when made contract points are at least 100 after doubling or redoubling.
+Game bonus applies when current made contract points plus the side's carried part-score reach at least 100. The game bonus uses the declarer's vulnerability on the deal where game is completed.
 
-Duplicate result rows store both `Score NS` and `Score EW`. A positive `Score NS` means North-South scored on the board; a negative `Score NS` means East-West scored.
+Chicago deal rows store positive points for `Score NS` and `Score EW`. The set winner is the higher total after deal 4.
 
 ## Rule References
 
 - https://en.wikipedia.org/wiki/Bridge_scoring
 - https://en.wikipedia.org/wiki/Rubber_bridge
-- https://en.wikipedia.org/wiki/Duplicate_bridge
+- https://en.wikipedia.org/wiki/Chicago_(bridge_card_game)

@@ -1,10 +1,10 @@
 var SHEETS = {
   RUBBER_ENTRY: "Rubber Entry",
-  DUPLICATE_ENTRY: "Duplicate Entry",
+  CHICAGO_ENTRY: "Chicago Entry",
   RUBBER_SCOREPAD: "Rubber Scorepad",
-  DUPLICATE_SCOREPAD: "Duplicate Scorepad",
+  CHICAGO_SCOREPAD: "Chicago Scorepad",
   RUBBER_DEALS: "Rubber Deals",
-  DUPLICATE_RESULTS: "Duplicate Results",
+  CHICAGO_RESULTS: "Chicago Deals",
   RUBBERS: "Rubbers",
   CONFIG: "Config",
   RULES: "Rules",
@@ -22,26 +22,38 @@ var RUBBER_INPUT_CELLS = {
   notes: "B11",
 };
 
-var DUPLICATE_INPUT_CELLS = {
-  boardNumber: "B4",
-  declarer: "B5",
-  vulnerability: "B6",
-  level: "B7",
-  strain: "B8",
-  doubleStatus: "B9",
-  tricksTaken: "B10",
-  notes: "B11",
+var CHICAGO_INPUT_CELLS = {
+  setNumber: "B4",
+  dealNumber: "B5",
+  dealer: "B6",
+  declarer: "B7",
+  level: "B8",
+  strain: "B9",
+  doubleStatus: "B10",
+  tricksTaken: "B11",
+  honorsTeam: "B12",
+  honorsType: "B13",
+  notes: "B14",
 };
 
 var ACTION_CELLS = {
-  action: "B13",
-  clearConfirmation: "B14",
-  status: "B15",
+  RUBBER: {
+    action: "B13",
+    clearConfirmation: "B14",
+    status: "B15",
+    block: "A13:B15",
+  },
+  CHICAGO: {
+    action: "B16",
+    clearConfirmation: "B17",
+    status: "B18",
+    block: "A16:B18",
+  },
 };
 
 var ACTION_VALUES = {
   RUBBER: ["Ready", "Submit Score", "Undo Last", "Start New Rubber", "Validate / Recompute", "Clear Everything"],
-  DUPLICATE: ["Ready", "Submit Score", "Undo Last", "Validate / Recompute", "Clear Everything"],
+  CHICAGO: ["Ready", "Submit Score", "Undo Last", "Validate / Recompute", "Clear Everything"],
 };
 
 var CLEAR_CONFIRMATION_TEXT = "CLEAR EVERYTHING";
@@ -76,9 +88,11 @@ var RUBBER_DEAL_HEADERS = [
   "Reversed",
 ];
 
-var DUPLICATE_RESULT_HEADERS = [
+var CHICAGO_RESULT_HEADERS = [
   "Timestamp",
-  "Board #",
+  "Set #",
+  "Deal #",
+  "Dealer",
   "Declarer",
   "Declaring Side",
   "Vulnerability",
@@ -90,13 +104,23 @@ var DUPLICATE_RESULT_HEADERS = [
   "Made",
   "Score NS",
   "Score EW",
-  "Raw Score Declarer",
   "Contract Points",
   "Overtricks",
   "Penalty",
   "Insult",
-  "Game/Partscore Bonus",
+  "Game Bonus",
+  "Partscore Bonus",
   "Slam",
+  "Honors Team",
+  "Honors Type",
+  "Honors",
+  "Game Completed",
+  "Set Completed",
+  "Winner",
+  "Partscore NS",
+  "Partscore EW",
+  "Total NS",
+  "Total EW",
   "Notes",
   "Reversed",
 ];
@@ -109,12 +133,12 @@ var SCORING_MODES = {
     scorepadSheet: SHEETS.RUBBER_SCOREPAD,
     ledgerSheet: SHEETS.RUBBER_DEALS,
   },
-  DUPLICATE: {
-    key: "DUPLICATE",
-    label: "Duplicate",
-    entrySheet: SHEETS.DUPLICATE_ENTRY,
-    scorepadSheet: SHEETS.DUPLICATE_SCOREPAD,
-    ledgerSheet: SHEETS.DUPLICATE_RESULTS,
+  CHICAGO: {
+    key: "CHICAGO",
+    label: "Chicago",
+    entrySheet: SHEETS.CHICAGO_ENTRY,
+    scorepadSheet: SHEETS.CHICAGO_SCOREPAD,
+    ledgerSheet: SHEETS.CHICAGO_RESULTS,
   },
 };
 
@@ -122,10 +146,10 @@ function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu("Bridge Score Genie")
     .addItem("Submit Rubber Score", "submitRubberScoreFromSheet")
-    .addItem("Submit Duplicate Score", "submitDuplicateScoreFromSheet")
+    .addItem("Submit Chicago Score", "submitChicagoScoreFromSheet")
     .addSeparator()
     .addItem("Undo Last Rubber Score", "undoLastRubberScore")
-    .addItem("Undo Last Duplicate Score", "undoLastDuplicateScore")
+    .addItem("Undo Last Chicago Score", "undoLastChicagoScore")
     .addItem("Start New Rubber", "startNewRubber")
     .addSeparator()
     .addItem("Validate / Recompute All", "validateAndRecompute")
@@ -140,7 +164,7 @@ function setupWorkbook() {
   initializeWorkbook_(false);
   validateAndRecomputeAll_();
   setActionStatus_("RUBBER", "Workbook ready. Use Action to score Rubber from desktop or mobile.");
-  setActionStatus_("DUPLICATE", "Workbook ready. Use Action to score Duplicate from desktop or mobile.");
+  setActionStatus_("CHICAGO", "Workbook ready. Use Action to score Chicago from desktop or mobile.");
   logAudit_("Setup Workbook", "Workbook structure initialized or refreshed without clearing ledger data.");
 }
 
@@ -155,7 +179,7 @@ function installActionTrigger() {
   });
   ScriptApp.newTrigger("handleSheetEdit").forSpreadsheet(spreadsheet).onEdit().create();
   setActionStatus_("RUBBER", "Edit trigger installed. Use the Action cell on desktop or mobile.");
-  setActionStatus_("DUPLICATE", "Edit trigger installed. Use the Action cell on desktop or mobile.");
+  setActionStatus_("CHICAGO", "Edit trigger installed. Use the Action cell on desktop or mobile.");
   logAudit_("Install Edit Trigger", "Installed handleSheetEdit onEdit trigger.");
 }
 
@@ -173,7 +197,7 @@ function handleSheetEdit(event) {
   var range = event.range;
   var sheet = range.getSheet();
   var mode = getModeForEntrySheet_(sheet.getName());
-  if (!mode || range.getA1Notation() !== ACTION_CELLS.action) {
+  if (!mode || range.getA1Notation() !== getActionCells_(mode.key).action) {
     return;
   }
 
@@ -199,16 +223,16 @@ function submitRubberScoreFromSheet() {
   runMenuAction_("RUBBER", "Submit Rubber Score", submitRubberScore_);
 }
 
-function submitDuplicateScoreFromSheet() {
-  runMenuAction_("DUPLICATE", "Submit Duplicate Score", submitDuplicateScore_);
+function submitChicagoScoreFromSheet() {
+  runMenuAction_("CHICAGO", "Submit Chicago Score", submitChicagoScore_);
 }
 
 function undoLastRubberScore() {
   runMenuAction_("RUBBER", "Undo Last Rubber Score", undoLastRubberScore_);
 }
 
-function undoLastDuplicateScore() {
-  runMenuAction_("DUPLICATE", "Undo Last Duplicate Score", undoLastDuplicateScore_);
+function undoLastChicagoScore() {
+  runMenuAction_("CHICAGO", "Undo Last Chicago Score", undoLastChicagoScore_);
 }
 
 function startNewRubber() {
@@ -219,10 +243,10 @@ function validateAndRecompute() {
   try {
     var message = executeLockedAction_(validateAndRecomputeAll_);
     setActionStatus_("RUBBER", message);
-    setActionStatus_("DUPLICATE", message);
+    setActionStatus_("CHICAGO", message);
   } catch (error) {
     setActionStatus_("RUBBER", "Validate / Recompute failed: " + error.message);
-    setActionStatus_("DUPLICATE", "Validate / Recompute failed: " + error.message);
+    setActionStatus_("CHICAGO", "Validate / Recompute failed: " + error.message);
     SpreadsheetApp.getUi().alert("Validate / Recompute failed: " + error.message);
     throw error;
   }
@@ -232,7 +256,7 @@ function clearEverythingWithConfirmation() {
   var ui = SpreadsheetApp.getUi();
   var response = ui.alert(
     "Clear Everything",
-    "This will clear all Rubber and Duplicate scores, summaries, and audit entries. Continue?",
+    "This will clear all Rubber and Chicago scores, summaries, and audit entries. Continue?",
     ui.ButtonSet.YES_NO
   );
   if (response !== ui.Button.YES) {
@@ -251,7 +275,7 @@ function clearEverythingWithConfirmation() {
   }
 
   runMenuAction_("RUBBER", "Clear Everything", clearEverything_);
-  setActionStatus_("DUPLICATE", "Workbook data cleared.");
+  setActionStatus_("CHICAGO", "Workbook data cleared.");
 }
 
 function initializeWorkbook_(resetData) {
@@ -264,9 +288,9 @@ function initializeWorkbook_(resetData) {
 
   setupConfigSheet_(spreadsheet, resetData);
   setupRubberEntrySheet_(spreadsheet, resetData);
-  setupDuplicateEntrySheet_(spreadsheet, resetData);
+  setupChicagoEntrySheet_(spreadsheet, resetData);
   setupRubberDealsSheet_(spreadsheet, resetData);
-  setupDuplicateResultsSheet_(spreadsheet, resetData);
+  setupChicagoResultsSheet_(spreadsheet, resetData);
   setupRubbersSheet_(spreadsheet, resetData);
   setupRulesSheet_(spreadsheet);
   setupAuditSheet_(spreadsheet, resetData);
@@ -315,16 +339,16 @@ function performActionCellCommand_(modeKey, action) {
 
   // Route sheet-native actions through mode-specific scorebook functions.
   if (normalizedAction === "submit") {
-    return modeKey === "RUBBER" ? submitRubberScore_() : submitDuplicateScore_();
+    return modeKey === "RUBBER" ? submitRubberScore_() : submitChicagoScore_();
   }
   if (normalizedAction === "undo") {
-    return modeKey === "RUBBER" ? undoLastRubberScore_() : undoLastDuplicateScore_();
+    return modeKey === "RUBBER" ? undoLastRubberScore_() : undoLastChicagoScore_();
   }
   if (normalizedAction === "startNewRubber" && modeKey === "RUBBER") {
     return startNewRubber_();
   }
   if (normalizedAction === "validate") {
-    return modeKey === "RUBBER" ? validateRubberAndRecompute_() : validateDuplicateAndRecompute_();
+    return modeKey === "RUBBER" ? validateRubberAndRecompute_() : validateChicagoAndRecompute_();
   }
   if (normalizedAction === "clear") {
     return clearEverythingFromActionCell_(modeKey);
@@ -353,11 +377,12 @@ function normalizeAction_(action) {
 
 function clearEverythingFromActionCell_(modeKey) {
   var sheet = SpreadsheetApp.getActive().getSheetByName(SCORING_MODES[modeKey].entrySheet);
-  var confirmation = String(sheet.getRange(ACTION_CELLS.clearConfirmation).getValue() || "").trim();
+  var actionCells = getActionCells_(modeKey);
+  var confirmation = String(sheet.getRange(actionCells.clearConfirmation).getValue() || "").trim();
   if (confirmation !== CLEAR_CONFIRMATION_TEXT) {
-    throw new Error("Type " + CLEAR_CONFIRMATION_TEXT + " in " + ACTION_CELLS.clearConfirmation + " before clearing everything.");
+    throw new Error("Type " + CLEAR_CONFIRMATION_TEXT + " in " + actionCells.clearConfirmation + " before clearing everything.");
   }
-  sheet.getRange(ACTION_CELLS.clearConfirmation).clearContent();
+  sheet.getRange(actionCells.clearConfirmation).clearContent();
   return clearEverything_();
 }
 
@@ -365,9 +390,9 @@ function clearEverything_() {
   // Clear owned data sheets and return both scoring modes to their initial state.
   initializeWorkbook_(true);
   renderRubberScorepad_(BridgeScoring.createInitialState("R-0001"));
-  renderDuplicateScorepad_([]);
+  renderChicagoScorepad_(BridgeScoring.replayChicagoDeals([], getConfig_()));
   setActionStatus_("RUBBER", "Workbook data cleared.");
-  setActionStatus_("DUPLICATE", "Workbook data cleared.");
+  setActionStatus_("CHICAGO", "Workbook data cleared.");
   logAudit_("Clear Everything", "Workbook data cleared.");
   return "Workbook data cleared.";
 }
@@ -391,16 +416,23 @@ function submitRubberScore_() {
   return "Rubber deal " + result.dealScore.dealNumber + " scored for " + result.dealScore.scoreSide + ".";
 }
 
-function submitDuplicateScore_() {
+function submitChicagoScore_() {
   var spreadsheet = SpreadsheetApp.getActive();
+  var config = getConfig_();
+  var activeDeals = readChicagoDeals_();
+  var input = resolveChicagoInputDefaults_(readChicagoInput_(spreadsheet), activeDeals);
+  assertUniqueChicagoDeal_(activeDeals, input);
+  var replayedState = BridgeScoring.replayChicagoDeals(activeDeals, config);
+  var setState = replayedState.sets[String(input.setNumber)] || BridgeScoring.createInitialChicagoSetState(input.setNumber);
+  var result = BridgeScoring.scoreChicagoDeal(input, setState, config);
 
-  // Duplicate contract scoring is stateless, so each submitted result stands alone.
-  var result = BridgeScoring.scoreDuplicateDeal(readDuplicateInput_(spreadsheet));
-  appendDuplicateResultRow_(result);
-  renderDuplicateScorepad_(readDuplicateResults_());
-  clearDuplicateInput_(spreadsheet);
-  logAudit_("Submit Duplicate Score", "Board " + result.boardNumber + " scored " + result.scoreForNS + " for NS.");
-  return "Duplicate board " + result.boardNumber + " scored. NS " + result.scoreForNS + ", EW " + result.scoreForEW + ".";
+  // Chicago carries part-scores within each four-deal set, so render from replayed ledger state.
+  appendChicagoDealRow_(result.dealScore);
+  var updatedDeals = readChicagoDeals_();
+  renderChicagoScorepad_(BridgeScoring.replayChicagoDeals(updatedDeals, config));
+  clearChicagoInput_(spreadsheet, BridgeScoring.suggestNextChicagoDeal(updatedDeals));
+  logAudit_("Submit Chicago Score", "Set " + result.dealScore.setNumber + ", deal " + result.dealScore.dealNumber + " scored.");
+  return "Chicago set " + result.dealScore.setNumber + ", deal " + result.dealScore.dealNumber + " scored. NS " + result.dealScore.scoreForNS + ", EW " + result.dealScore.scoreForEW + ".";
 }
 
 function undoLastRubberScore_() {
@@ -418,18 +450,19 @@ function undoLastRubberScore_() {
   return "Reversed the latest active Rubber deal for " + currentRubberId + ".";
 }
 
-function undoLastDuplicateScore_() {
-  var resultsSheet = SpreadsheetApp.getActive().getSheetByName(SHEETS.DUPLICATE_RESULTS);
-  var lastRow = findLastActiveDuplicateResultRow_(resultsSheet);
+function undoLastChicagoScore_() {
+  var resultsSheet = SpreadsheetApp.getActive().getSheetByName(SHEETS.CHICAGO_RESULTS);
+  var lastRow = findLastActiveChicagoResultRow_(resultsSheet);
   if (!lastRow) {
-    throw new Error("No active Duplicate result found.");
+    throw new Error("No active Chicago deal found.");
   }
 
   // Mark the row reversed instead of deleting it so the audit trail stays intact.
-  resultsSheet.getRange(lastRow, DUPLICATE_RESULT_HEADERS.indexOf("Reversed") + 1).setValue(true);
-  validateDuplicateAndRecompute_();
-  logAudit_("Undo Last Duplicate Score", "Reversed Duplicate result row " + lastRow + ".");
-  return "Reversed the latest active Duplicate result.";
+  resultsSheet.getRange(lastRow, CHICAGO_RESULT_HEADERS.indexOf("Reversed") + 1).setValue(true);
+  validateChicagoAndRecompute_();
+  clearChicagoInput_(SpreadsheetApp.getActive(), BridgeScoring.suggestNextChicagoDeal(readChicagoDeals_()));
+  logAudit_("Undo Last Chicago Score", "Reversed Chicago ledger row " + lastRow + ".");
+  return "Reversed the latest active Chicago deal.";
 }
 
 function startNewRubber_() {
@@ -447,8 +480,8 @@ function startNewRubber_() {
 
 function validateAndRecomputeAll_() {
   var rubberMessage = validateRubberAndRecompute_();
-  var duplicateMessage = validateDuplicateAndRecompute_();
-  return rubberMessage + " " + duplicateMessage;
+  var chicagoMessage = validateChicagoAndRecompute_();
+  return rubberMessage + " " + chicagoMessage;
 }
 
 function validateRubberAndRecompute_() {
@@ -463,22 +496,27 @@ function validateRubberAndRecompute_() {
   return "Recomputed Rubber " + currentRubberId + ".";
 }
 
-function validateDuplicateAndRecompute_() {
-  renderDuplicateScorepad_(readDuplicateResults_());
-  logAudit_("Validate Duplicate", "Recomputed Duplicate scorepad from result ledger.");
-  return "Recomputed Duplicate results.";
+function validateChicagoAndRecompute_() {
+  var config = getConfig_();
+  renderChicagoScorepad_(BridgeScoring.replayChicagoDeals(readChicagoDeals_(), config));
+  logAudit_("Validate Chicago", "Recomputed Chicago scorepad from deal ledger.");
+  return "Recomputed Chicago deals.";
 }
 
 function getOrCreateSheet_(spreadsheet, name) {
   return spreadsheet.getSheetByName(name) || spreadsheet.insertSheet(name);
 }
 
+function getActionCells_(modeKey) {
+  return ACTION_CELLS[modeKey] || ACTION_CELLS.RUBBER;
+}
+
 function getModeForEntrySheet_(sheetName) {
   if (sheetName === SHEETS.RUBBER_ENTRY) {
     return SCORING_MODES.RUBBER;
   }
-  if (sheetName === SHEETS.DUPLICATE_ENTRY) {
-    return SCORING_MODES.DUPLICATE;
+  if (sheetName === SHEETS.CHICAGO_ENTRY) {
+    return SCORING_MODES.CHICAGO;
   }
   return null;
 }
@@ -546,7 +584,7 @@ function setupRubberEntrySheet_(spreadsheet, resetData) {
     Object.keys(RUBBER_INPUT_CELLS).forEach(function (key) {
       existing[key] = sheet.getRange(RUBBER_INPUT_CELLS[key]).getValue();
     });
-    preserveActionCells_(sheet, existing);
+    preserveActionCells_(sheet, existing, "RUBBER");
     existing.honorsTeam = existing.honorsTeam || "None";
     existing.honorsType = existing.honorsType || "None";
   }
@@ -580,7 +618,7 @@ function setupRubberEntrySheet_(spreadsheet, resetData) {
     ["Status shows success or validation errors after each action."],
     ["Rubber Deals is the source of truth for this mode."],
   ]);
-  styleEntrySheet_(sheet);
+  styleEntrySheet_(sheet, "RUBBER");
 
   // Add validation lists so players can enter standard Rubber values.
   sheet.getRange(RUBBER_INPUT_CELLS.declaringTeam).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(["Team A", "Team B"], true).build());
@@ -590,95 +628,110 @@ function setupRubberEntrySheet_(spreadsheet, resetData) {
   sheet.getRange(RUBBER_INPUT_CELLS.tricksTaken).setDataValidation(SpreadsheetApp.newDataValidation().requireNumberBetween(0, 13).build());
   sheet.getRange(RUBBER_INPUT_CELLS.honorsTeam).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(["None", "Team A", "Team B"], true).build());
   sheet.getRange(RUBBER_INPUT_CELLS.honorsType).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(["None", "Four Trump Honors", "Five Trump Honors", "Four Aces at No Trump"], true).build());
-  sheet.getRange(ACTION_CELLS.action).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(ACTION_VALUES.RUBBER, true).build());
+  sheet.getRange(getActionCells_("RUBBER").action).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(ACTION_VALUES.RUBBER, true).build());
 }
 
-function setupDuplicateEntrySheet_(spreadsheet, resetData) {
-  var sheet = spreadsheet.getSheetByName(SHEETS.DUPLICATE_ENTRY);
+function setupChicagoEntrySheet_(spreadsheet, resetData) {
+  var sheet = spreadsheet.getSheetByName(SHEETS.CHICAGO_ENTRY);
   var existing = {
-    boardNumber: "",
+    setNumber: "",
+    dealNumber: "",
+    dealer: "",
     declarer: "",
-    vulnerability: "Auto",
     level: "",
     strain: "",
     doubleStatus: "",
     tricksTaken: "",
+    honorsTeam: "None",
+    honorsType: "None",
     notes: "",
     action: "Ready",
     clearConfirmation: "",
-    status: "Duplicate ready. Use Action to score from desktop or mobile.",
+    status: "Chicago ready. Use Action to score from desktop or mobile.",
   };
 
-  // Preserve an in-progress Duplicate form when setup is used to repair workbook structure.
-  if (!resetData && sheet.getLastRow() >= 11) {
-    Object.keys(DUPLICATE_INPUT_CELLS).forEach(function (key) {
-      existing[key] = sheet.getRange(DUPLICATE_INPUT_CELLS[key]).getValue();
+  // Preserve an in-progress Chicago form when setup is used to repair workbook structure.
+  if (!resetData && sheet.getLastRow() >= 14) {
+    Object.keys(CHICAGO_INPUT_CELLS).forEach(function (key) {
+      existing[key] = sheet.getRange(CHICAGO_INPUT_CELLS[key]).getValue();
     });
-    preserveActionCells_(sheet, existing);
-    existing.vulnerability = existing.vulnerability || "Auto";
+    preserveActionCells_(sheet, existing, "CHICAGO");
+    existing.honorsTeam = existing.honorsTeam || "None";
+    existing.honorsType = existing.honorsType || "None";
   }
 
   sheet.clear();
 
-  // Lay out the fixed Duplicate form cells used by submitDuplicateScore_.
-  sheet.getRange("A1:D1").merge().setValue("Bridge Score Genie - Duplicate Entry");
-  sheet.getRange("A3:B15").setValues([
+  // Lay out the fixed Chicago form cells used by submitChicagoScore_.
+  sheet.getRange("A1:D1").merge().setValue("Bridge Score Genie - Chicago Entry");
+  sheet.getRange("A3:B18").setValues([
     ["Field", "Value"],
-    ["Board #", existing.boardNumber],
+    ["Set #", existing.setNumber],
+    ["Deal #", existing.dealNumber],
+    ["Dealer", existing.dealer],
     ["Declarer", existing.declarer],
-    ["Vulnerability", existing.vulnerability],
     ["Contract Level", existing.level],
     ["Strain", existing.strain],
     ["Double Status", existing.doubleStatus],
     ["Tricks Taken", existing.tricksTaken],
+    ["Honors Team", existing.honorsTeam],
+    ["Honors Type", existing.honorsType],
     ["Notes", existing.notes],
     ["", ""],
     ["Action", existing.action],
     ["Clear Confirmation", existing.clearConfirmation],
     ["Status", existing.status],
   ]);
-  sheet.getRange("D3:D10").setValues([
-    ["Fill the Duplicate fields, then set Action to Submit Score."],
-    ["Duplicate scoring is a one-board contract score, not matchpoints or IMPs."],
-    ["Vulnerability can be Auto from Board # or manually selected."],
-    ["No honors, below-line games, or rubber bonuses apply in Duplicate."],
-    ["Undo Last reverses the latest active Duplicate result row."],
+  sheet.getRange("D3:D12").setValues([
+    ["Fill the Chicago fields, then set Action to Submit Score."],
+    ["Set #, Deal #, and Dealer are editable suggestions after the first score."],
+    ["If sequence fields are blank on submit, the script uses the next ledger suggestion."],
+    ["Vulnerability is fixed by Chicago rules: deal 1 none, deals 2-3 dealer side, deal 4 both."],
+    ["Part-scores carry within a set and can complete a game later."],
+    ["Deal 4 awards 100 only for a made final part-score that does not complete game."],
+    ["Undo Last reverses the latest active Chicago deal row."],
     ["Clear Everything requires typing CLEAR EVERYTHING first."],
     ["Status shows success or validation errors after each action."],
-    ["Duplicate Results is the source of truth for this mode."],
+    ["Chicago Deals is the source of truth for this mode."],
   ]);
-  styleEntrySheet_(sheet);
+  styleEntrySheet_(sheet, "CHICAGO");
 
-  // Add validation lists so players can enter standard Duplicate values.
-  sheet.getRange(DUPLICATE_INPUT_CELLS.boardNumber).setDataValidation(SpreadsheetApp.newDataValidation().requireNumberGreaterThan(0).build());
-  sheet.getRange(DUPLICATE_INPUT_CELLS.declarer).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(["N", "E", "S", "W"], true).build());
-  sheet.getRange(DUPLICATE_INPUT_CELLS.vulnerability).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(["Auto", "None", "NS", "EW", "Both"], true).build());
-  sheet.getRange(DUPLICATE_INPUT_CELLS.level).setDataValidation(SpreadsheetApp.newDataValidation().requireNumberBetween(1, 7).build());
-  sheet.getRange(DUPLICATE_INPUT_CELLS.strain).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(["Clubs", "Diamonds", "Hearts", "Spades", "No Trump"], true).build());
-  sheet.getRange(DUPLICATE_INPUT_CELLS.doubleStatus).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(["Undoubled", "Doubled", "Redoubled"], true).build());
-  sheet.getRange(DUPLICATE_INPUT_CELLS.tricksTaken).setDataValidation(SpreadsheetApp.newDataValidation().requireNumberBetween(0, 13).build());
-  sheet.getRange(ACTION_CELLS.action).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(ACTION_VALUES.DUPLICATE, true).build());
+  // Add validation lists so players can enter standard Chicago values.
+  sheet.getRange(CHICAGO_INPUT_CELLS.setNumber).setDataValidation(SpreadsheetApp.newDataValidation().requireNumberGreaterThan(0).build());
+  sheet.getRange(CHICAGO_INPUT_CELLS.dealNumber).setDataValidation(SpreadsheetApp.newDataValidation().requireNumberBetween(1, 4).build());
+  sheet.getRange(CHICAGO_INPUT_CELLS.dealer).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(["N", "E", "S", "W"], true).build());
+  sheet.getRange(CHICAGO_INPUT_CELLS.declarer).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(["N", "E", "S", "W"], true).build());
+  sheet.getRange(CHICAGO_INPUT_CELLS.level).setDataValidation(SpreadsheetApp.newDataValidation().requireNumberBetween(1, 7).build());
+  sheet.getRange(CHICAGO_INPUT_CELLS.strain).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(["Clubs", "Diamonds", "Hearts", "Spades", "No Trump"], true).build());
+  sheet.getRange(CHICAGO_INPUT_CELLS.doubleStatus).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(["Undoubled", "Doubled", "Redoubled"], true).build());
+  sheet.getRange(CHICAGO_INPUT_CELLS.tricksTaken).setDataValidation(SpreadsheetApp.newDataValidation().requireNumberBetween(0, 13).build());
+  sheet.getRange(CHICAGO_INPUT_CELLS.honorsTeam).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(["None", "NS", "EW"], true).build());
+  sheet.getRange(CHICAGO_INPUT_CELLS.honorsType).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(["None", "Four Trump Honors", "Five Trump Honors", "Four Aces at No Trump"], true).build());
+  sheet.getRange(getActionCells_("CHICAGO").action).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(ACTION_VALUES.CHICAGO, true).build());
 }
 
-function preserveActionCells_(sheet, existing) {
-  if (sheet.getLastRow() >= 15) {
-    existing.action = sheet.getRange(ACTION_CELLS.action).getValue() || "Ready";
-    existing.clearConfirmation = sheet.getRange(ACTION_CELLS.clearConfirmation).getValue() || "";
-    existing.status = sheet.getRange(ACTION_CELLS.status).getValue() || existing.status;
+function preserveActionCells_(sheet, existing, modeKey) {
+  var actionCells = getActionCells_(modeKey);
+  if (sheet.getLastRow() >= Number(actionCells.status.replace("B", ""))) {
+    existing.action = sheet.getRange(actionCells.action).getValue() || "Ready";
+    existing.clearConfirmation = sheet.getRange(actionCells.clearConfirmation).getValue() || "";
+    existing.status = sheet.getRange(actionCells.status).getValue() || existing.status;
   }
 }
 
-function styleEntrySheet_(sheet) {
-  // Keep entry sheets visually consistent across Rubber and Duplicate modes.
+function styleEntrySheet_(sheet, modeKey) {
+  var actionCells = getActionCells_(modeKey);
+
+  // Keep entry sheets visually consistent across Rubber and Chicago modes.
   sheet.getRange("A1:D1").setFontWeight("bold").setFontSize(14).setBackground("#1F4E79").setFontColor("#FFFFFF");
   sheet.getRange("A3:B3").setFontWeight("bold").setBackground("#D9EAF7");
-  sheet.getRange("A13:B15").setBackground("#F6F8FA");
-  sheet.getRange("B15").setWrap(true);
-  sheet.getRange("D3:D10").setWrap(true).setBackground("#F6F8FA");
+  sheet.getRange(actionCells.block).setBackground("#F6F8FA");
+  sheet.getRange(actionCells.status).setWrap(true);
+  sheet.getRange("D3:D12").setWrap(true).setBackground("#F6F8FA");
   sheet.setColumnWidths(1, 1, 160);
   sheet.setColumnWidths(2, 1, 260);
   sheet.setColumnWidths(4, 1, 390);
-  sheet.setRowHeight(15, 56);
+  sheet.setRowHeight(Number(actionCells.status.replace("B", "")), 56);
   sheet.setFrozenRows(3);
 }
 
@@ -695,17 +748,17 @@ function setupRubberDealsSheet_(spreadsheet, resetData) {
   sheet.autoResizeColumns(1, RUBBER_DEAL_HEADERS.length);
 }
 
-function setupDuplicateResultsSheet_(spreadsheet, resetData) {
-  var sheet = spreadsheet.getSheetByName(SHEETS.DUPLICATE_RESULTS);
+function setupChicagoResultsSheet_(spreadsheet, resetData) {
+  var sheet = spreadsheet.getSheetByName(SHEETS.CHICAGO_RESULTS);
   if (resetData) {
     sheet.clear();
   }
 
-  // The Duplicate ledger stores raw contract scores; comparison scoring can be layered later.
-  sheet.getRange(1, 1, 1, DUPLICATE_RESULT_HEADERS.length).setValues([DUPLICATE_RESULT_HEADERS]);
-  sheet.getRange(1, 1, 1, DUPLICATE_RESULT_HEADERS.length).setFontWeight("bold").setBackground("#1F4E79").setFontColor("#FFFFFF");
+  // The Chicago ledger stores scored deals and carryover state for each four-deal set.
+  sheet.getRange(1, 1, 1, CHICAGO_RESULT_HEADERS.length).setValues([CHICAGO_RESULT_HEADERS]);
+  sheet.getRange(1, 1, 1, CHICAGO_RESULT_HEADERS.length).setFontWeight("bold").setBackground("#1F4E79").setFontColor("#FFFFFF");
   sheet.setFrozenRows(1);
-  sheet.autoResizeColumns(1, DUPLICATE_RESULT_HEADERS.length);
+  sheet.autoResizeColumns(1, CHICAGO_RESULT_HEADERS.length);
 }
 
 function setupRubbersSheet_(spreadsheet, resetData) {
@@ -730,10 +783,10 @@ function setupRulesSheet_(spreadsheet) {
     ["Rubber", "100+ below-line points wins a game", "Current partials reset after each game"],
     ["Rubber", "Two games wins rubber", "Bonus is 700 if opponents have no game, otherwise 500"],
     ["Rubber", "Honors may score above the line", "Controlled by Config Honor Mode"],
-    ["Duplicate", "Each board is scored independently", "No accumulated games, honors, or rubber bonuses"],
-    ["Duplicate", "Partscore bonus is 50", "When made contract points are below 100"],
-    ["Duplicate", "Game bonus is 300 not vulnerable, 500 vulnerable", "When made contract points are 100+"],
-    ["Duplicate", "Board vulnerability can be Auto", "Auto uses the standard 16-board vulnerability cycle"],
+    ["Chicago", "Each set has four counted deals", "Pass-out redeals are not entered as counted deals"],
+    ["Chicago", "Vulnerability is preset by deal", "Deal 1 none; deals 2-3 dealer side; deal 4 both"],
+    ["Chicago", "Part-scores carry within the set", "Carryover can combine with a later part-score to complete game"],
+    ["Chicago", "Final part-score bonus is 100", "Only when deal 4 is made and does not complete game"],
     ["Minors", "20 per odd trick", "Clubs and Diamonds"],
     ["Majors", "30 per odd trick", "Hearts and Spades"],
     ["No Trump", "40 first odd trick, 30 later", "Undoubled overtricks score 30"],
@@ -742,13 +795,13 @@ function setupRulesSheet_(spreadsheet) {
     ["Small slam", "500 not vulnerable, 750 vulnerable", "Bid and made"],
     ["Grand slam", "1000 not vulnerable, 1500 vulnerable", "Bid and made"],
     ["Source", "https://en.wikipedia.org/wiki/Bridge_scoring", "Scoring reference"],
-    ["Source", "https://en.wikipedia.org/wiki/Duplicate_bridge", "Duplicate format reference"],
+    ["Source", "https://en.wikipedia.org/wiki/Chicago_(bridge_card_game)", "Chicago format reference"],
   ]);
   sheet.getRange("A1:C1").merge().setFontWeight("bold").setFontSize(14).setBackground("#1F4E79").setFontColor("#FFFFFF");
   sheet.getRange("A2:C2").setFontWeight("bold").setBackground("#D9EAF7");
   sheet.setColumnWidths(1, 1, 170);
   sheet.setColumnWidths(2, 1, 360);
-  sheet.setColumnWidths(3, 1, 360);
+  sheet.setColumnWidths(3, 1, 430);
   sheet.getRange("A1:C18").setWrap(true);
 }
 
@@ -781,20 +834,63 @@ function readRubberInput_(spreadsheet) {
   };
 }
 
-function readDuplicateInput_(spreadsheet) {
-  var sheet = spreadsheet.getSheetByName(SHEETS.DUPLICATE_ENTRY);
+function readChicagoInput_(spreadsheet) {
+  var sheet = spreadsheet.getSheetByName(SHEETS.CHICAGO_ENTRY);
 
-  // Map fixed Duplicate input cells into the stateless duplicate scoring function.
+  // Map fixed Chicago input cells into the stateful Chicago scoring function.
   return {
-    boardNumber: sheet.getRange(DUPLICATE_INPUT_CELLS.boardNumber).getValue(),
-    declarer: sheet.getRange(DUPLICATE_INPUT_CELLS.declarer).getValue(),
-    vulnerability: sheet.getRange(DUPLICATE_INPUT_CELLS.vulnerability).getValue() || "Auto",
-    level: sheet.getRange(DUPLICATE_INPUT_CELLS.level).getValue(),
-    strain: sheet.getRange(DUPLICATE_INPUT_CELLS.strain).getValue(),
-    doubleStatus: sheet.getRange(DUPLICATE_INPUT_CELLS.doubleStatus).getValue(),
-    tricksTaken: sheet.getRange(DUPLICATE_INPUT_CELLS.tricksTaken).getValue(),
-    notes: sheet.getRange(DUPLICATE_INPUT_CELLS.notes).getValue(),
+    setNumber: sheet.getRange(CHICAGO_INPUT_CELLS.setNumber).getValue(),
+    dealNumber: sheet.getRange(CHICAGO_INPUT_CELLS.dealNumber).getValue(),
+    dealer: sheet.getRange(CHICAGO_INPUT_CELLS.dealer).getValue(),
+    declarer: sheet.getRange(CHICAGO_INPUT_CELLS.declarer).getValue(),
+    level: sheet.getRange(CHICAGO_INPUT_CELLS.level).getValue(),
+    strain: sheet.getRange(CHICAGO_INPUT_CELLS.strain).getValue(),
+    doubleStatus: sheet.getRange(CHICAGO_INPUT_CELLS.doubleStatus).getValue(),
+    tricksTaken: sheet.getRange(CHICAGO_INPUT_CELLS.tricksTaken).getValue(),
+    honorsTeam: sheet.getRange(CHICAGO_INPUT_CELLS.honorsTeam).getValue() || "None",
+    honorsType: sheet.getRange(CHICAGO_INPUT_CELLS.honorsType).getValue() || "None",
+    notes: sheet.getRange(CHICAGO_INPUT_CELLS.notes).getValue(),
   };
+}
+
+function resolveChicagoInputDefaults_(input, activeDeals) {
+  var suggestion = BridgeScoring.suggestNextChicagoDeal(activeDeals);
+  var resolved = {
+    setNumber: input.setNumber,
+    dealNumber: input.dealNumber,
+    dealer: input.dealer,
+    declarer: input.declarer,
+    level: input.level,
+    strain: input.strain,
+    doubleStatus: input.doubleStatus,
+    tricksTaken: input.tricksTaken,
+    honorsTeam: input.honorsTeam,
+    honorsType: input.honorsType,
+    notes: input.notes,
+  };
+
+  // If users leave sequence fields blank, infer them from the latest active Chicago row.
+  if (resolved.setNumber === "") {
+    resolved.setNumber = suggestion.setNumber;
+  }
+  if (resolved.dealNumber === "") {
+    resolved.dealNumber = suggestion.dealNumber;
+  }
+  if (String(resolved.dealer || "").trim() === "") {
+    resolved.dealer = suggestion.dealer;
+  }
+  return resolved;
+}
+
+function assertUniqueChicagoDeal_(activeDeals, input) {
+  var setNumber = Number(input.setNumber);
+  var dealNumber = Number(input.dealNumber);
+  var alreadyExists = activeDeals.some(function (deal) {
+    return Number(deal.setNumber) === setNumber && Number(deal.dealNumber) === dealNumber;
+  });
+  if (alreadyExists) {
+    throw new Error("Chicago set " + setNumber + ", deal " + dealNumber + " already exists. Undo it first or choose another deal.");
+  }
 }
 
 function clearRubberInput_(spreadsheet) {
@@ -813,20 +909,24 @@ function clearRubberInput_(spreadsheet) {
   sheet.getRange(RUBBER_INPUT_CELLS.honorsType).setValue("None");
 }
 
-function clearDuplicateInput_(spreadsheet) {
-  var sheet = spreadsheet.getSheetByName(SHEETS.DUPLICATE_ENTRY);
+function clearChicagoInput_(spreadsheet, suggestion) {
+  var sheet = spreadsheet.getSheetByName(SHEETS.CHICAGO_ENTRY);
+  var next = suggestion || {};
 
-  // Preserve Auto vulnerability while clearing Duplicate fields that vary by board.
+  // Preserve editable sequence suggestions while clearing fields that vary by deal.
+  sheet.getRange(CHICAGO_INPUT_CELLS.setNumber).setValue(next.setNumber || "");
+  sheet.getRange(CHICAGO_INPUT_CELLS.dealNumber).setValue(next.dealNumber || "");
+  sheet.getRange(CHICAGO_INPUT_CELLS.dealer).setValue(next.dealer || "");
   sheet.getRangeList([
-    DUPLICATE_INPUT_CELLS.boardNumber,
-    DUPLICATE_INPUT_CELLS.declarer,
-    DUPLICATE_INPUT_CELLS.level,
-    DUPLICATE_INPUT_CELLS.strain,
-    DUPLICATE_INPUT_CELLS.doubleStatus,
-    DUPLICATE_INPUT_CELLS.tricksTaken,
-    DUPLICATE_INPUT_CELLS.notes,
+    CHICAGO_INPUT_CELLS.declarer,
+    CHICAGO_INPUT_CELLS.level,
+    CHICAGO_INPUT_CELLS.strain,
+    CHICAGO_INPUT_CELLS.doubleStatus,
+    CHICAGO_INPUT_CELLS.tricksTaken,
+    CHICAGO_INPUT_CELLS.notes,
   ]).clearContent();
-  sheet.getRange(DUPLICATE_INPUT_CELLS.vulnerability).setValue("Auto");
+  sheet.getRange(CHICAGO_INPUT_CELLS.honorsTeam).setValue("None");
+  sheet.getRange(CHICAGO_INPUT_CELLS.honorsType).setValue("None");
 }
 
 function resetActionCell_(modeKey) {
@@ -834,7 +934,7 @@ function resetActionCell_(modeKey) {
   if (!sheet) {
     return;
   }
-  sheet.getRange(ACTION_CELLS.action).setValue("Ready");
+  sheet.getRange(getActionCells_(modeKey).action).setValue("Ready");
 }
 
 function setActionStatus_(modeKey, message) {
@@ -844,7 +944,7 @@ function setActionStatus_(modeKey, message) {
   }
 
   // Put trigger and menu feedback in a cell so Android users see the result.
-  sheet.getRange(ACTION_CELLS.status).setValue(new Date().toLocaleString() + " - " + message);
+  sheet.getRange(getActionCells_(modeKey).status).setValue(new Date().toLocaleString() + " - " + message);
 }
 
 function getConfig_() {
@@ -919,13 +1019,15 @@ function appendRubberDealRow_(dealScore) {
   ]);
 }
 
-function appendDuplicateResultRow_(result) {
-  var sheet = SpreadsheetApp.getActive().getSheetByName(SHEETS.DUPLICATE_RESULTS);
+function appendChicagoDealRow_(result) {
+  var sheet = SpreadsheetApp.getActive().getSheetByName(SHEETS.CHICAGO_RESULTS);
 
-  // Keep the row order aligned with DUPLICATE_RESULT_HEADERS for reliable summaries.
+  // Keep the row order aligned with CHICAGO_RESULT_HEADERS for reliable summaries.
   sheet.appendRow([
     new Date(),
-    result.boardNumber,
+    result.setNumber,
+    result.dealNumber,
+    result.dealer,
     result.declarer,
     result.declaringSide,
     result.vulnerability,
@@ -937,13 +1039,23 @@ function appendDuplicateResultRow_(result) {
     result.made,
     result.scoreForNS,
     result.scoreForEW,
-    result.rawScoreForDeclarer,
     result.contractPoints,
     result.overtricks,
     result.penalty,
     result.insult,
-    result.gameOrPartscoreBonus,
+    result.gameBonus,
+    result.partscoreBonus,
     result.slam,
+    result.honorsTeam,
+    result.honorsType,
+    result.honors,
+    result.gameCompleted,
+    result.setCompleted,
+    result.winner,
+    result.currentPartscoreNS,
+    result.currentPartscoreEW,
+    result.totalNS,
+    result.totalEW,
     result.notes,
     false,
   ]);
@@ -978,41 +1090,32 @@ function readRubberDealsForRubber_(rubberId) {
     });
 }
 
-function readDuplicateResults_() {
-  var sheet = SpreadsheetApp.getActive().getSheetByName(SHEETS.DUPLICATE_RESULTS);
+function readChicagoDeals_() {
+  var sheet = SpreadsheetApp.getActive().getSheetByName(SHEETS.CHICAGO_RESULTS);
   var values = sheet.getDataRange().getValues();
   if (values.length <= 1) {
     return [];
   }
 
-  // Convert Duplicate result rows into summary-ready result objects.
+  // Convert Chicago ledger rows back into scoreable input objects for replay.
   return values.slice(1)
     .filter(function (row) {
       return row[1] !== "";
     })
     .map(function (row) {
       return {
-        boardNumber: row[1],
-        declarer: row[2],
-        declaringSide: row[3],
-        vulnerability: row[4],
-        level: row[5],
-        strain: row[6],
-        doubleStatus: row[7],
-        tricksTaken: row[8],
-        requiredTricks: row[9],
-        made: row[10],
-        scoreForNS: Number(row[11] || 0),
-        scoreForEW: Number(row[12] || 0),
-        rawScoreForDeclarer: Number(row[13] || 0),
-        contractPoints: Number(row[14] || 0),
-        overtricks: Number(row[15] || 0),
-        penalty: Number(row[16] || 0),
-        insult: Number(row[17] || 0),
-        gameOrPartscoreBonus: Number(row[18] || 0),
-        slam: Number(row[19] || 0),
-        notes: row[20] || "",
-        reversed: row[21],
+        setNumber: row[1],
+        dealNumber: row[2],
+        dealer: row[3],
+        declarer: row[4],
+        level: row[7],
+        strain: row[8],
+        doubleStatus: row[9],
+        tricksTaken: row[10],
+        honorsTeam: row[22] || "None",
+        honorsType: row[23] || "None",
+        notes: row[32] || "",
+        reversed: row[33],
       };
     });
 }
@@ -1031,14 +1134,14 @@ function findLastActiveRubberDealRow_(sheet, rubberId) {
   return null;
 }
 
-function findLastActiveDuplicateResultRow_(sheet) {
+function findLastActiveChicagoResultRow_(sheet) {
   var lastRow = sheet.getLastRow();
 
-  // Walk backward so undo always targets the latest active Duplicate result.
+  // Walk backward so undo always targets the latest active Chicago deal.
   for (var row = lastRow; row >= 2; row -= 1) {
-    var boardNumber = sheet.getRange(row, 2).getValue();
-    var reversed = sheet.getRange(row, DUPLICATE_RESULT_HEADERS.indexOf("Reversed") + 1).getValue();
-    if (boardNumber !== "" && reversed !== true) {
+    var setNumber = sheet.getRange(row, 2).getValue();
+    var reversed = sheet.getRange(row, CHICAGO_RESULT_HEADERS.indexOf("Reversed") + 1).getValue();
+    if (setNumber !== "" && reversed !== true) {
       return row;
     }
   }
@@ -1087,49 +1190,68 @@ function renderRubberScorepad_(state) {
   sheet.getRange("B11:C14").setNumberFormat("#,##0");
 }
 
-function renderDuplicateScorepad_(results) {
-  var sheet = SpreadsheetApp.getActive().getSheetByName(SHEETS.DUPLICATE_SCOREPAD);
-  var summary = BridgeScoring.summarizeDuplicateResults(results);
+function renderChicagoScorepad_(state) {
+  var sheet = SpreadsheetApp.getActive().getSheetByName(SHEETS.CHICAGO_SCOREPAD);
+  var summary = BridgeScoring.summarizeChicagoState(state);
   sheet.clear();
 
-  // Render raw Duplicate contract scores without matchpoint or IMP comparison.
-  sheet.getRange("A1:F1").merge().setValue("Bridge Score Genie - Duplicate Scorepad");
-  sheet.getRange("A3:F6").setValues([
-    ["Result Count", summary.resultCount, "", "Unique Boards", summary.boardCount, ""],
-    ["Total NS Raw", summary.totalNS, "", "Total EW Raw", summary.totalEW, ""],
-    ["Scoring Layer", "Contract Score", "", "Comparison", "Not yet applied", ""],
-    ["", "", "", "", "", ""],
+  // Render Chicago set totals and carryover part-scores from replayed state.
+  sheet.getRange("A1:H1").merge().setValue("Bridge Score Genie - Chicago Scorepad");
+  sheet.getRange("A3:H7").setValues([
+    ["Deals Scored", summary.resultCount, "", "Sets", summary.setCount, "", "Completed Sets", summary.completedSetCount],
+    ["Overall NS", summary.totalNS, "", "Overall EW", summary.totalEW, "", "Leader", summary.totalNS > summary.totalEW ? "NS" : summary.totalEW > summary.totalNS ? "EW" : "-"],
+    ["Current Set", summary.currentSetNumber || 1, "", "Status", summary.currentSetCompleted ? "Complete" : "In Progress", "", "Winner", summary.currentSetWinner || "-"],
+    ["Set Partscore NS", summary.currentSetPartscoreNS, "", "Set Partscore EW", summary.currentSetPartscoreEW, "", "", ""],
+    ["Set Total NS", summary.currentSetTotalNS, "", "Set Total EW", summary.currentSetTotalEW, "", "", ""],
   ]);
-  sheet.getRange("A8:H8").setValues([["Board #", "Declarer", "Contract", "Vulnerability", "Tricks", "NS Score", "EW Score", "Notes"]]);
+  sheet.getRange("A10:I10").setValues([["Set", "Deal", "Dealer", "Declarer", "Contract", "Vulnerability", "Tricks", "NS Score", "EW Score"]]);
 
-  var recentResults = summary.recentResults.map(function (result) {
+  var recentDeals = summary.recentDeals.map(function (deal) {
     return [
-      result.boardNumber,
-      result.declarer,
-      result.level + " " + result.strain + " " + result.doubleStatus,
-      result.vulnerability,
-      result.tricksTaken,
-      result.scoreForNS,
-      result.scoreForEW,
-      result.notes,
+      deal.setNumber,
+      deal.dealNumber,
+      deal.dealer,
+      deal.declarer,
+      deal.level + " " + deal.strain + " " + deal.doubleStatus,
+      deal.vulnerability,
+      deal.tricksTaken,
+      deal.scoreForNS,
+      deal.scoreForEW,
     ];
   });
-  if (recentResults.length > 0) {
-    sheet.getRange(9, 1, recentResults.length, 8).setValues(recentResults);
+  if (recentDeals.length > 0) {
+    sheet.getRange(11, 1, recentDeals.length, 9).setValues(recentDeals);
   }
 
-  styleScorepad_(sheet, "A1:F1", ["A8:H8"]);
-  sheet.getRange("B4:E4").setNumberFormat("#,##0");
-  sheet.getRange("F9:G40").setNumberFormat("#,##0");
+  sheet.getRange("A21:G21").setValues([["Set", "Deals", "Status", "Winner", "NS Total", "EW Total", "Partscore Carryover"]]);
+  var setRows = summary.setSummaries.map(function (setSummary) {
+    return [
+      setSummary.setNumber,
+      setSummary.dealCount,
+      setSummary.completed ? "Complete" : "In Progress",
+      setSummary.winner || "-",
+      setSummary.totalNS,
+      setSummary.totalEW,
+      "NS " + setSummary.partscoreNS + " / EW " + setSummary.partscoreEW,
+    ];
+  });
+  if (setRows.length > 0) {
+    sheet.getRange(22, 1, setRows.length, 7).setValues(setRows);
+  }
+
+  styleScorepad_(sheet, "A1:H1", ["A10:I10", "A21:G21"]);
+  sheet.getRange("B3:H7").setNumberFormat("#,##0");
+  sheet.getRange("H11:I40").setNumberFormat("#,##0");
+  sheet.getRange("E22:F80").setNumberFormat("#,##0");
 }
 
 function styleScorepad_(sheet, titleRange, headerRanges) {
-  // Apply shared scorepad styling for consistent Rubber and Duplicate views.
+  // Apply shared scorepad styling for consistent Rubber and Chicago views.
   sheet.getRange(titleRange).setFontWeight("bold").setFontSize(14).setBackground("#1F4E79").setFontColor("#FFFFFF");
   headerRanges.forEach(function (range) {
     sheet.getRange(range).setFontWeight("bold").setBackground("#D9EAF7");
   });
-  sheet.setColumnWidths(1, 8, 150);
+  sheet.setColumnWidths(1, 9, 140);
   sheet.setFrozenRows(1);
 }
 
