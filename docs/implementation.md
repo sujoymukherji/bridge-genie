@@ -99,7 +99,7 @@ The script owns the sheet structure. If these cells or action cells change, upda
 
 ## Source Of Truth
 
-`Rubber Deals` and `Chicago Deals` are append-only. Undo marks the latest active row as `Reversed = TRUE`; it does not delete the row. Recompute ignores reversed rows and rebuilds scorepads from the relevant ledger.
+`Rubber Deals` and `Chicago Deals` are append-only. Undo marks the latest active row as `Reversed = TRUE`; it does not delete the row. Recompute ignores reversed rows and rebuilds scorepads from the relevant ledger. Chicago duplicate-deal validation also ignores reversed rows, so a corrected score can be submitted again for the same set and deal number.
 
 ## Testing
 
@@ -109,7 +109,7 @@ Local scoring tests run without Google APIs:
 node scripts/run-tests.js
 ```
 
-These tests load `appsscript/ScoringEngine.gs` into a Node.js VM and verify representative Rubber made contracts, doubled penalties, game transitions, rubber bonuses, honors, Chicago vulnerability, Chicago carryover part-score game completion, final-deal part-score bonus, honors, next-deal suggestions, and replay behavior. They also verify that the trigger and menu entrypoint functions load without syntax errors.
+These tests load `appsscript/ScoringEngine.gs` into a Node.js VM and verify representative Rubber made contracts, doubled penalties, game transitions, rubber bonuses, honors, Chicago vulnerability, Chicago carryover part-score game completion, final-deal part-score bonus, honors, next-deal suggestions, undo/resubmit behavior, and replay behavior. They also verify that the trigger and menu entrypoint functions load without syntax errors.
 
 ## Workbook Template Preview
 

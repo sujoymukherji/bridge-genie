@@ -886,7 +886,9 @@ function assertUniqueChicagoDeal_(activeDeals, input) {
   var setNumber = Number(input.setNumber);
   var dealNumber = Number(input.dealNumber);
   var alreadyExists = activeDeals.some(function (deal) {
-    return Number(deal.setNumber) === setNumber && Number(deal.dealNumber) === dealNumber;
+    return !isReversedLedgerValue_(deal.reversed)
+      && Number(deal.setNumber) === setNumber
+      && Number(deal.dealNumber) === dealNumber;
   });
   if (alreadyExists) {
     throw new Error("Chicago set " + setNumber + ", deal " + dealNumber + " already exists. Undo it first or choose another deal.");
@@ -945,6 +947,11 @@ function setActionStatus_(modeKey, message) {
 
   // Put trigger and menu feedback in a cell so Android users see the result.
   sheet.getRange(getActionCells_(modeKey).status).setValue(new Date().toLocaleString() + " - " + message);
+}
+
+function isReversedLedgerValue_(value) {
+  // Treat Sheets booleans and typed text consistently when identifying reversed rows.
+  return value === true || String(value).trim().toUpperCase() === "TRUE";
 }
 
 function getConfig_() {
@@ -1127,7 +1134,7 @@ function findLastActiveRubberDealRow_(sheet, rubberId) {
   for (var row = lastRow; row >= 2; row -= 1) {
     var rowRubberId = sheet.getRange(row, 2).getValue();
     var reversed = sheet.getRange(row, RUBBER_DEAL_HEADERS.indexOf("Reversed") + 1).getValue();
-    if (rowRubberId === rubberId && reversed !== true) {
+    if (rowRubberId === rubberId && !isReversedLedgerValue_(reversed)) {
       return row;
     }
   }
@@ -1141,7 +1148,7 @@ function findLastActiveChicagoResultRow_(sheet) {
   for (var row = lastRow; row >= 2; row -= 1) {
     var setNumber = sheet.getRange(row, 2).getValue();
     var reversed = sheet.getRange(row, CHICAGO_RESULT_HEADERS.indexOf("Reversed") + 1).getValue();
-    if (setNumber !== "" && reversed !== true) {
+    if (setNumber !== "" && !isReversedLedgerValue_(reversed)) {
       return row;
     }
   }

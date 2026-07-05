@@ -341,6 +341,46 @@ test("suggests next Chicago set, deal, and dealer", () => {
   ])), { setNumber: 2, dealNumber: 1, dealer: "N" });
 });
 
+test("allows Chicago resubmit after a reversed duplicate deal", () => {
+  assert.doesNotThrow(() => sandbox.assertUniqueChicagoDeal_([
+    { setNumber: 1, dealNumber: 2, reversed: true },
+    { setNumber: 1, dealNumber: 2, reversed: "TRUE" },
+  ], { setNumber: 1, dealNumber: 2 }));
+
+  assert.throws(() => sandbox.assertUniqueChicagoDeal_([
+    { setNumber: 1, dealNumber: 2, reversed: false },
+  ], { setNumber: 1, dealNumber: 2 }), /already exists/);
+});
+
+test("finds the latest active Chicago row after text or boolean reversals", () => {
+  const setColumn = sandbox.CHICAGO_RESULT_HEADERS.indexOf("Set #");
+  const reversedColumn = sandbox.CHICAGO_RESULT_HEADERS.indexOf("Reversed");
+  const row = (setNumber, reversed) => {
+    const values = new Array(sandbox.CHICAGO_RESULT_HEADERS.length).fill("");
+    values[setColumn] = setNumber;
+    values[reversedColumn] = reversed;
+    return values;
+  };
+  const fakeSheet = (rows) => ({
+    getLastRow: () => rows.length,
+    getRange: (sheetRow, column) => ({
+      getValue: () => rows[sheetRow - 1][column - 1],
+    }),
+  });
+
+  assert.equal(sandbox.findLastActiveChicagoResultRow_(fakeSheet([
+    new Array(sandbox.CHICAGO_RESULT_HEADERS.length).fill(""),
+    row(1, true),
+    row(1, "TRUE"),
+    row(2, false),
+  ])), 4);
+  assert.equal(sandbox.findLastActiveChicagoResultRow_(fakeSheet([
+    new Array(sandbox.CHICAGO_RESULT_HEADERS.length).fill(""),
+    row(1, true),
+    row(1, "TRUE"),
+  ])), null);
+});
+
 test("replays Chicago sets from non-reversed ledger deals", () => {
   const state = BridgeScoring.replayChicagoDeals([
     {

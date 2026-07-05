@@ -10,7 +10,7 @@ Bridge Score Genie is a Google Sheets-native Contract Bridge scorebook for Rubbe
 - Multiple rubbers over time for Rubber scoring.
 - Standard Chicago four-deal set scoring with part-score carryover.
 - Editable auto-suggestions for Chicago `Set #`, `Deal #`, and `Dealer` after each score.
-- Undo last score by marking the relevant ledger row reversed.
+- Undo last score by marking the relevant ledger row reversed; reversed Chicago deals can be resubmitted for the same set/deal.
 - Clear-all action for starting fresh.
 - Installable `onEdit` trigger for the same action-cell flow on desktop and Android.
 - Two-step clear-all confirmation from the sheet-native action flow.
@@ -75,3 +75,4 @@ The generated workbook is written to `outputs/bridge-score-genie-template.xlsx`.
 ## Important Design Choice
 
 `Rubber Deals` and `Chicago Deals` are the sources of truth. Scorepads are rebuilt from those ledgers, which makes undo, validation, and future rule adjustments safer than relying on fragile cross-sheet formulas.
+Undo keeps the original ledger row for audit history, but rows with `Reversed = TRUE` are ignored by recompute and by Chicago duplicate-deal validation.
