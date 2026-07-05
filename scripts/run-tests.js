@@ -22,6 +22,10 @@ function scoreChicago(input, state, options = { honorsEnabled: true }) {
   return BridgeScoring.scoreChicagoDeal(input, state, options);
 }
 
+function breakdownRow(dealScore, component) {
+  return dealScore.breakdownRows.find((row) => row.component === component);
+}
+
 function test(name, fn) {
   try {
     fn();
@@ -48,6 +52,24 @@ test("scores a made 4 Hearts contract as game", () => {
   assert.equal(result.dealScore.gameCompleted, true);
   assert.equal(result.state.gamesWon["Team A"], 1);
   assert.equal(result.state.totalBelowLine["Team A"], 120);
+});
+
+test("explains Rubber contract points and game progress", () => {
+  const state = BridgeScoring.createInitialState("R-0001");
+  const result = score({
+    declaringTeam: "Team A",
+    level: 4,
+    strain: "Spades",
+    doubleStatus: "Undoubled",
+    tricksTaken: 10,
+    honorsTeam: "None",
+    honorsType: "None",
+  }, state);
+
+  assert.equal(breakdownRow(result.dealScore, "Contract points").calculation, "4 x 30");
+  assert.equal(breakdownRow(result.dealScore, "Contract points").points, 120);
+  assert.match(breakdownRow(result.dealScore, "Game progress").note, /no separate game bonus/i);
+  assert.equal(breakdownRow(result.dealScore, "Deal total").points, 120);
 });
 
 test("loads Apps Script sheet service functions", () => {
@@ -269,6 +291,40 @@ test("scores Chicago carryover partscore completing game", () => {
   assert.equal(result.dealScore.gameBonus, 300);
   assert.equal(result.dealScore.scoreForNS, 340);
   assert.equal(result.state.currentPartscore.NS, 0);
+});
+
+test("explains Chicago carryover and vulnerable game bonus", () => {
+  let state = BridgeScoring.createInitialChicagoSetState(1);
+  state = scoreChicago({
+    setNumber: 1,
+    dealNumber: 1,
+    dealer: "N",
+    declarer: "N",
+    level: 2,
+    strain: "Spades",
+    doubleStatus: "Undoubled",
+    tricksTaken: 8,
+    honorsTeam: "None",
+    honorsType: "None",
+  }, state).state;
+
+  const result = scoreChicago({
+    setNumber: 1,
+    dealNumber: 2,
+    dealer: "N",
+    declarer: "N",
+    level: 2,
+    strain: "Hearts",
+    doubleStatus: "Undoubled",
+    tricksTaken: 8,
+    honorsTeam: "None",
+    honorsType: "None",
+  }, state);
+
+  assert.equal(breakdownRow(result.dealScore, "Game check").calculation, "60 carryover + 60 contract = 120");
+  assert.equal(breakdownRow(result.dealScore, "Game bonus").calculation, "Vulnerable game");
+  assert.equal(breakdownRow(result.dealScore, "Game bonus").points, 500);
+  assert.equal(breakdownRow(result.dealScore, "Carryover after deal").calculation, "NS 0 / EW 0");
 });
 
 test("scores Chicago final-deal partscore bonus", () => {

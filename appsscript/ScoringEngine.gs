@@ -192,6 +192,313 @@ var BridgeScoring = (function () {
     return HONOR_SCORES[deal.honorsType] || 0;
   }
 
+  function makeBreakdownRow(component, calculation, points, scoredTo, note) {
+    return {
+      component: component,
+      calculation: calculation,
+      points: points || 0,
+      scoredTo: scoredTo || "-",
+      note: note || "",
+    };
+  }
+
+  function pluralizeTrick(count) {
+    return Math.abs(Number(count)) === 1 ? "trick" : "tricks";
+  }
+
+  function contractBaseCalculation(level, strain) {
+    if (strain === "No Trump") {
+      return level === 1 ? "40" : "40 + " + (level - 1) + " x 30";
+    }
+    return level + " x " + STRAINS[strain].firstOddTrick;
+  }
+
+  function contractCalculation(level, strain, doubleStatus) {
+    var calculation = contractBaseCalculation(level, strain);
+    var multiplier = DOUBLE_MULTIPLIERS[doubleStatus] || 1;
+    return multiplier === 1 ? calculation : "(" + calculation + ") x " + multiplier;
+  }
+
+  function contractNote(deal, scoringMode) {
+    if (deal.strain === "No Trump") {
+      return "No Trump scores 40 for the first contracted odd trick and 30 for each later odd trick in " + scoringMode + ".";
+    }
+    var family = STRAINS[deal.strain].family === "major" ? "major" : "minor";
+    var doubledText = deal.doubleStatus === "Undoubled" ? "" : " " + deal.doubleStatus + " contracts multiply contract points by " + DOUBLE_MULTIPLIERS[deal.doubleStatus] + ".";
+    return deal.strain + " is a " + family + " suit and scores " + STRAINS[deal.strain].firstOddTrick + " per contracted odd trick." + doubledText;
+  }
+
+  function overtrickCalculation(deal, overtricks, vulnerable) {
+    if (overtricks <= 0) {
+      return "0 overtricks";
+    }
+    if (deal.doubleStatus === "Undoubled") {
+      return overtricks + " x " + STRAINS[deal.strain].overtrick;
+    }
+    var doubledValue = vulnerable ? 200 : 100;
+    if (deal.doubleStatus === "Redoubled") {
+      doubledValue *= 2;
+    }
+    return overtricks + " x " + doubledValue;
+  }
+
+  function overtrickNote(deal, overtricks, vulnerable) {
+    if (overtricks <= 0) {
+      return "The contract was made exactly, so there are no overtrick points.";
+    }
+    if (deal.doubleStatus === "Undoubled") {
+      return "Undoubled overtricks score at the strain's normal trick value.";
+    }
+    return deal.doubleStatus + " overtricks depend on vulnerability; this side was " + (vulnerable ? "vulnerable" : "not vulnerable") + ".";
+  }
+
+  function undertrickCalculation(deal, undertricks, vulnerable) {
+    return undertricks + " " + pluralizeTrick(undertricks) + " down, " + (vulnerable ? "vulnerable" : "not vulnerable") + ", " + deal.doubleStatus.toLowerCase();
+  }
+
+  function undertrickNote(deal, vulnerable) {
+    if (deal.doubleStatus === "Undoubled") {
+      return "When an undoubled contract fails, defenders score " + (vulnerable ? "100" : "50") + " per undertrick.";
+    }
+    if (vulnerable) {
+      return deal.doubleStatus + " vulnerable penalties start at 200 for the first undertrick and 300 for each extra undertrick.";
+    }
+    return deal.doubleStatus + " not vulnerable penalties start at 100, then 200 for the second and third undertricks, then 300 each.";
+  }
+
+  function sumCalculation(values) {
+    var nonZero = values.filter(function (value) {
+      return Number(value) !== 0;
+    });
+    if (nonZero.length === 0) {
+      return "0";
+    }
+    return nonZero.join(" + ");
+  }
+
+  function buildRubberBreakdownRows(data) {
+    var rows = [];
+    var deal = data.deal;
+    var resultCalculation = deal.tricksTaken + " taken - " + data.requiredTricks + " required = " + data.trickDelta;
+
+    // Explain the contract result before showing the scoring components.
+    rows.push(makeBreakdownRow(
+      "Contract result",
+      resultCalculation,
+      0,
+      "-",
+      data.made ? "The contract was made. Positive values here are overtricks." : "The contract failed. Negative values here are undertricks."
+    ));
+
+    if (data.made) {
+      rows.push(makeBreakdownRow(
+        "Contract points",
+        contractCalculation(deal.level, deal.strain, deal.doubleStatus),
+        data.contractPoints,
+        deal.declaringTeam,
+        contractNote(deal, "Rubber") + " Contract points go below the line."
+      ));
+      rows.push(makeBreakdownRow(
+        "Overtricks",
+        overtrickCalculation(deal, data.trickDelta, data.vulnerable),
+        data.overtrickPoints,
+        data.overtrickPoints > 0 ? deal.declaringTeam : "-",
+        overtrickNote(deal, data.trickDelta, data.vulnerable)
+      ));
+      if (data.insultBonus > 0) {
+        rows.push(makeBreakdownRow(
+          "Doubled bonus",
+          deal.doubleStatus,
+          data.insultBonus,
+          deal.declaringTeam,
+          "A made doubled contract scores a 50 bonus; a made redoubled contract scores a 100 bonus."
+        ));
+      }
+      rows.push(makeBreakdownRow(
+        "Game progress",
+        data.preBelowLine + " + " + data.contractPoints + " = " + (data.preBelowLine + data.contractPoints),
+        0,
+        "-",
+        data.gameCompleted
+          ? "At least 100 below-line points wins a Rubber game. Rubber has no separate game bonus."
+          : "Below-line contract points carry toward the current game until either side reaches 100."
+      ));
+    } else {
+      rows.push(makeBreakdownRow(
+        "Contract points",
+        "Failed contract",
+        0,
+        "-",
+        "Declarer scores no contract points when the contract goes down."
+      ));
+      rows.push(makeBreakdownRow(
+        "Undertrick penalty",
+        undertrickCalculation(deal, Math.abs(data.trickDelta), data.vulnerable),
+        data.penaltyPoints,
+        data.defender,
+        undertrickNote(deal, data.vulnerable)
+      ));
+    }
+
+    rows.push(makeBreakdownRow(
+      "Slam bonus",
+      deal.level >= 6 ? "Level " + deal.level + ", " + (data.vulnerable ? "vulnerable" : "not vulnerable") : "Not a slam",
+      data.slamBonus,
+      data.slamBonus > 0 ? deal.declaringTeam : "-",
+      "Slam bonus applies only to small slam at level 6 or grand slam at level 7."
+    ));
+    if (data.honorsPoints > 0) {
+      rows.push(makeBreakdownRow(
+        "Honors",
+        deal.honorsType,
+        data.honorsPoints,
+        deal.honorsTeam,
+        "Honors are optional Rubber-style points credited to the side that held them."
+      ));
+    }
+    if (data.rubberBonus > 0) {
+      rows.push(makeBreakdownRow(
+        "Rubber bonus",
+        data.fastRubber ? "2 games to 0" : "2 games to 1",
+        data.rubberBonus,
+        deal.declaringTeam,
+        "Rubber bonus is 700 for a two-game win to zero, or 500 when opponents won one game."
+      ));
+    }
+    rows.push(makeBreakdownRow(
+      "Deal total",
+      sumCalculation([data.contractPoints, data.overtrickPoints, data.penaltyPoints, data.insultBonus, data.slamBonus, data.honorsPoints, data.rubberBonus]),
+      data.contractPoints + data.overtrickPoints + data.penaltyPoints + data.insultBonus + data.slamBonus + data.honorsPoints + data.rubberBonus,
+      data.scoreSide,
+      "This is the total point impact from the scored components for this deal."
+    ));
+
+    return rows;
+  }
+
+  function buildChicagoBreakdownRows(data) {
+    var rows = [];
+    var deal = data.deal;
+    var resultCalculation = deal.tricksTaken + " taken - " + data.requiredTricks + " required = " + data.trickDelta;
+
+    // Chicago explanations include part-score carryover because it can decide game bonus.
+    rows.push(makeBreakdownRow(
+      "Carryover before deal",
+      "NS " + data.partscoreBefore.NS + " / EW " + data.partscoreBefore.EW,
+      0,
+      "-",
+      "Chicago part-scores carry only within the current four-deal set."
+    ));
+    rows.push(makeBreakdownRow(
+      "Contract result",
+      resultCalculation,
+      0,
+      "-",
+      data.made ? "The contract was made. Positive values here are overtricks." : "The contract failed. Negative values here are undertricks."
+    ));
+
+    if (data.made) {
+      rows.push(makeBreakdownRow(
+        "Contract points",
+        contractCalculation(deal.level, deal.strain, deal.doubleStatus),
+        data.contractPoints,
+        data.declarerSide,
+        contractNote(deal, "Chicago") + " Contract points count in the deal score and toward game."
+      ));
+      rows.push(makeBreakdownRow(
+        "Overtricks",
+        overtrickCalculation(deal, data.trickDelta, data.vulnerable),
+        data.overtrickPoints,
+        data.overtrickPoints > 0 ? data.declarerSide : "-",
+        overtrickNote(deal, data.trickDelta, data.vulnerable)
+      ));
+      if (data.insultBonus > 0) {
+        rows.push(makeBreakdownRow(
+          "Doubled bonus",
+          deal.doubleStatus,
+          data.insultBonus,
+          data.declarerSide,
+          "A made doubled contract scores a 50 bonus; a made redoubled contract scores a 100 bonus."
+        ));
+      }
+      rows.push(makeBreakdownRow(
+        "Game check",
+        data.partscoreBefore[data.declarerSide] + " carryover + " + data.contractPoints + " contract = " + (data.partscoreBefore[data.declarerSide] + data.contractPoints),
+        0,
+        "-",
+        data.gameCompleted
+          ? "At least 100 contract plus carryover points completes game and resets both partscores."
+          : "This is below 100, so the declaring side keeps the part-score carryover."
+      ));
+      rows.push(makeBreakdownRow(
+        "Game bonus",
+        data.gameCompleted ? (data.vulnerable ? "Vulnerable game" : "Not vulnerable game") : "No game yet",
+        data.gameBonus,
+        data.gameBonus > 0 ? data.declarerSide : "-",
+        data.gameCompleted
+          ? "Chicago game bonus is 500 when vulnerable and 300 when not vulnerable."
+          : "Game bonus applies only when contract points plus carryover reach 100."
+      ));
+      if (data.partscoreBonus > 0) {
+        rows.push(makeBreakdownRow(
+          "Final part-score bonus",
+          "Deal 4 part-score",
+          data.partscoreBonus,
+          data.declarerSide,
+          "On deal 4, a made part-score that does not complete game receives 100."
+        ));
+      }
+    } else {
+      rows.push(makeBreakdownRow(
+        "Contract points",
+        "Failed contract",
+        0,
+        "-",
+        "Declarer scores no contract points when the contract goes down."
+      ));
+      rows.push(makeBreakdownRow(
+        "Undertrick penalty",
+        undertrickCalculation(deal, Math.abs(data.trickDelta), data.vulnerable),
+        data.penaltyPoints,
+        data.defendingSide,
+        undertrickNote(deal, data.vulnerable)
+      ));
+    }
+
+    rows.push(makeBreakdownRow(
+      "Carryover after deal",
+      "NS " + data.partscoreAfter.NS + " / EW " + data.partscoreAfter.EW,
+      0,
+      "-",
+      data.setCompleted ? "The set is complete after deal 4, so no part-score carries to the next set." : "These partscores remain available for later deals in this set."
+    ));
+    rows.push(makeBreakdownRow(
+      "Slam bonus",
+      deal.level >= 6 ? "Level " + deal.level + ", " + (data.vulnerable ? "vulnerable" : "not vulnerable") : "Not a slam",
+      data.slamBonus,
+      data.slamBonus > 0 ? data.declarerSide : "-",
+      "Slam bonus applies only to small slam at level 6 or grand slam at level 7."
+    ));
+    if (data.honorsPoints > 0) {
+      rows.push(makeBreakdownRow(
+        "Honors",
+        deal.honorsType,
+        data.honorsPoints,
+        deal.honorsTeam,
+        "Honors are optional Rubber-style points credited to the side that held them."
+      ));
+    }
+    rows.push(makeBreakdownRow(
+      "Deal total",
+      sumCalculation([data.contractPoints, data.overtrickPoints, data.penaltyPoints, data.insultBonus, data.gameBonus, data.partscoreBonus, data.slamBonus, data.honorsPoints]),
+      data.scoreForNS + data.scoreForEW,
+      data.scoreForNS > 0 ? "NS" : data.scoreForEW > 0 ? "EW" : "-",
+      "This is the total point impact from the scored components for this deal."
+    ));
+
+    return rows;
+  }
+
   function normalizeDirection(value) {
     var raw = String(value || "").trim();
     var directionMap = {
@@ -388,6 +695,10 @@ var BridgeScoring = (function () {
     var gameCompleted = false;
     var scoreForNS = 0;
     var scoreForEW = 0;
+    var partscoreBefore = {
+      NS: workingState.currentPartscore.NS,
+      EW: workingState.currentPartscore.EW,
+    };
 
     // Chicago carries part-scores within a set, but awards game bonuses deal-by-deal.
     if (made) {
@@ -447,6 +758,34 @@ var BridgeScoring = (function () {
           : "Tie";
     }
 
+    var breakdownRows = buildChicagoBreakdownRows({
+      deal: deal,
+      declarerSide: declarerSide,
+      defendingSide: defendingSide,
+      vulnerability: vulnerability,
+      vulnerable: vulnerable,
+      requiredTricks: requiredTricks,
+      trickDelta: trickDelta,
+      made: made,
+      contractPoints: contractPoints,
+      overtrickPoints: overtrickPoints,
+      penaltyPoints: penaltyPoints,
+      insultBonus: insultBonus,
+      gameBonus: gameBonus,
+      partscoreBonus: partscoreBonus,
+      slamBonus: slamBonus,
+      honorsPoints: honorsPoints,
+      gameCompleted: gameCompleted,
+      setCompleted: workingState.completed,
+      partscoreBefore: partscoreBefore,
+      partscoreAfter: {
+        NS: workingState.currentPartscore.NS,
+        EW: workingState.currentPartscore.EW,
+      },
+      scoreForNS: scoreForNS,
+      scoreForEW: scoreForEW,
+    });
+
     var dealScore = {
       setNumber: deal.setNumber,
       dealNumber: deal.dealNumber,
@@ -483,6 +822,7 @@ var BridgeScoring = (function () {
       totalNS: workingState.total.NS,
       totalEW: workingState.total.EW,
       notes: deal.notes,
+      breakdownRows: breakdownRows,
     };
 
     workingState.deals.push(dealScore);
@@ -578,6 +918,8 @@ var BridgeScoring = (function () {
     var gameCompleted = false;
     var rubberCompleted = false;
     var scoreSide = made ? deal.declaringTeam : defender;
+    var preBelowLine = workingState.currentBelowLine[deal.declaringTeam];
+    var fastRubber = false;
 
     // Apply made-contract scoring to the declarer and penalties to defenders.
     if (made) {
@@ -602,7 +944,8 @@ var BridgeScoring = (function () {
 
       if (workingState.gamesWon[deal.declaringTeam] >= 2) {
         rubberCompleted = true;
-        rubberBonus = workingState.gamesWon[defender] === 0 ? 700 : 500;
+        fastRubber = workingState.gamesWon[defender] === 0;
+        rubberBonus = fastRubber ? 700 : 500;
         workingState.aboveLine[deal.declaringTeam] += rubberBonus;
         workingState.completed = true;
         workingState.winner = deal.declaringTeam;
@@ -616,6 +959,27 @@ var BridgeScoring = (function () {
     if (honorsPoints > 0) {
       workingState.aboveLine[deal.honorsTeam] += honorsPoints;
     }
+
+    var breakdownRows = buildRubberBreakdownRows({
+      deal: deal,
+      defender: defender,
+      vulnerable: vulnerable,
+      requiredTricks: requiredTricks,
+      trickDelta: trickDelta,
+      made: made,
+      contractPoints: contractPoints,
+      overtrickPoints: overtrickPoints,
+      penaltyPoints: penaltyPoints,
+      insultBonus: insultBonus,
+      slamBonus: slamBonus,
+      honorsPoints: honorsPoints,
+      rubberBonus: rubberBonus,
+      gameCompleted: gameCompleted,
+      rubberCompleted: rubberCompleted,
+      fastRubber: fastRubber,
+      scoreSide: scoreSide,
+      preBelowLine: preBelowLine,
+    });
 
     var dealScore = {
       rubberId: workingState.rubberId,
@@ -645,6 +1009,7 @@ var BridgeScoring = (function () {
       notes: deal.notes,
       totalForTeamA: workingState.totalBelowLine["Team A"] + workingState.aboveLine["Team A"],
       totalForTeamB: workingState.totalBelowLine["Team B"] + workingState.aboveLine["Team B"],
+      breakdownRows: breakdownRows,
     };
 
     workingState.deals.push(dealScore);

@@ -15,6 +15,7 @@ Bridge Score Genie is a Google Sheets-native Contract Bridge scorebook for Rubbe
 - Installable `onEdit` trigger for the same action-cell flow on desktop and Android.
 - Two-step clear-all confirmation from the sheet-native action flow.
 - Recompute action that rebuilds scorepads from append-only ledgers.
+- Latest-deal score breakdown tables with per-component beginner notes.
 - Local scoring tests for Rubber and Chicago scoring.
 - Local `.xlsx` workbook template preview for the Google Sheets tab layout.
 - Non-destructive setup refresh; only `Clear Everything` wipes scorebook history.
@@ -74,5 +75,5 @@ The generated workbook is written to `outputs/bridge-score-genie-template.xlsx`.
 
 ## Important Design Choice
 
-`Rubber Deals` and `Chicago Deals` are the sources of truth. Scorepads are rebuilt from those ledgers, which makes undo, validation, and future rule adjustments safer than relying on fragile cross-sheet formulas.
-Undo keeps the original ledger row for audit history, but rows with `Reversed = TRUE` are ignored by recompute and by Chicago duplicate-deal validation.
+`Rubber Deals` and `Chicago Deals` are the sources of truth. Scorepads are rebuilt from those ledgers, which makes undo, validation, explanations, and future rule adjustments safer than relying on fragile cross-sheet formulas.
+Undo keeps the original ledger row for audit history, but rows with `Reversed = TRUE` are ignored by recompute and by Chicago duplicate-deal validation. Latest-deal breakdown tables are recomputed from the scoring engine and are not stored as extra ledger columns.

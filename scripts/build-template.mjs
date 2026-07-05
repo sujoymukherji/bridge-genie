@@ -128,6 +128,19 @@ function styleScorepad(sheet, titleRange, headerRanges) {
   sheet.getRange("A:I").format.columnWidthPx = 150;
 }
 
+function buildBreakdownPlaceholder(sheet, startRow) {
+  // Reserve the scorepad area that Apps Script fills with latest-deal explanations.
+  title(sheet, `A${startRow}:E${startRow}`, "Current Deal Breakdown");
+  sheet.getRange(`A${startRow + 1}:E${startRow + 1}`).values = [["Component", "Calculation", "Points", "Scored To", "Note"]];
+  sheet.getRange(`A${startRow + 2}:E${startRow + 2}`).values = [["No scored deal yet", "", 0, "-", "Submit a score to see the current deal breakdown."]];
+  header(sheet.getRange(`A${startRow + 1}:E${startRow + 1}`));
+  body(sheet.getRange(`A${startRow + 2}:E${startRow + 2}`));
+  sheet.getRange(`A${startRow + 2}:E${startRow + 2}`).format.wrapText = true;
+  sheet.getRange(`C${startRow + 2}:C${startRow + 2}`).format.numberFormat = "#,##0";
+  sheet.getRange(`A${startRow + 2}:E${startRow + 2}`).format.rowHeightPx = 52;
+  sheet.getRange("E:E").format.columnWidthPx = 420;
+}
+
 const workbook = Workbook.create();
 const rubberEntry = workbook.worksheets.add("Rubber Entry");
 const chicagoEntry = workbook.worksheets.add("Chicago Entry");
@@ -161,9 +174,11 @@ rubberScorepad.getRange("A10:C14").values = [
   ["Grand Total", 0, 0],
 ];
 rubberScorepad.getRange("A17:F17").values = [["Deal #", "Declarer", "Contract", "Tricks", "Score Side", "Deal Points"]];
+buildBreakdownPlaceholder(rubberScorepad, 28);
 body(rubberScorepad.getRange("A3:E8"));
 body(rubberScorepad.getRange("A10:C14"));
 styleScorepad(rubberScorepad, "A1:E1", ["A5:C5", "A10:C10", "A17:F17"]);
+rubberScorepad.getRange("E:E").format.columnWidthPx = 420;
 
 // Build the Chicago four-deal-set summary view.
 title(chicagoScorepad, "A1:H1", "Bridge Score Genie - Chicago Scorepad");
@@ -175,9 +190,11 @@ chicagoScorepad.getRange("A3:H7").values = [
   ["Set Total NS", 0, "", "Set Total EW", 0, "", "", ""],
 ];
 chicagoScorepad.getRange("A10:I10").values = [["Set", "Deal", "Dealer", "Declarer", "Contract", "Vulnerability", "Tricks", "NS Score", "EW Score"]];
-chicagoScorepad.getRange("A21:G21").values = [["Set", "Deals", "Status", "Winner", "NS Total", "EW Total", "Partscore Carryover"]];
+buildBreakdownPlaceholder(chicagoScorepad, 21);
+chicagoScorepad.getRange("A37:G37").values = [["Set", "Deals", "Status", "Winner", "NS Total", "EW Total", "Partscore Carryover"]];
 body(chicagoScorepad.getRange("A3:H7"));
-styleScorepad(chicagoScorepad, "A1:H1", ["A10:I10", "A21:G21"]);
+styleScorepad(chicagoScorepad, "A1:H1", ["A10:I10", "A37:G37"]);
+chicagoScorepad.getRange("E:E").format.columnWidthPx = 420;
 
 // Build the append-only Rubber deal ledger.
 const rubberDealHeaders = [

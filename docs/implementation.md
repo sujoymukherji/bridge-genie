@@ -101,6 +101,12 @@ The script owns the sheet structure. If these cells or action cells change, upda
 
 `Rubber Deals` and `Chicago Deals` are append-only. Undo marks the latest active row as `Reversed = TRUE`; it does not delete the row. Recompute ignores reversed rows and rebuilds scorepads from the relevant ledger. Chicago duplicate-deal validation also ignores reversed rows, so a corrected score can be submitted again for the same set and deal number.
 
+## Score Breakdown Rendering
+
+`ScoringEngine.gs` adds `breakdownRows` to each scored deal. Each row has `component`, `calculation`, `points`, `scoredTo`, and `note`. `SheetService.gs` renders those rows into the `Current Deal Breakdown` table on `Rubber Scorepad` and `Chicago Scorepad`.
+
+The breakdown is intentionally derived, not persisted. Existing ledger rows can be replayed to produce the same explanations, and no ledger migration is required when explanation text changes.
+
 ## Testing
 
 Local scoring tests run without Google APIs:
@@ -109,7 +115,7 @@ Local scoring tests run without Google APIs:
 node scripts/run-tests.js
 ```
 
-These tests load `appsscript/ScoringEngine.gs` into a Node.js VM and verify representative Rubber made contracts, doubled penalties, game transitions, rubber bonuses, honors, Chicago vulnerability, Chicago carryover part-score game completion, final-deal part-score bonus, honors, next-deal suggestions, undo/resubmit behavior, and replay behavior. They also verify that the trigger and menu entrypoint functions load without syntax errors.
+These tests load `appsscript/ScoringEngine.gs` into a Node.js VM and verify representative Rubber made contracts, doubled penalties, game transitions, rubber bonuses, honors, Rubber breakdown rows, Chicago vulnerability, Chicago carryover part-score game completion, Chicago breakdown rows, final-deal part-score bonus, honors, next-deal suggestions, undo/resubmit behavior, and replay behavior. They also verify that the trigger and menu entrypoint functions load without syntax errors.
 
 ## Workbook Template Preview
 

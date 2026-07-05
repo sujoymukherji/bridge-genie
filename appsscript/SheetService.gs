@@ -1193,8 +1193,10 @@ function renderRubberScorepad_(state) {
     sheet.getRange(18, 1, recentDeals.length, 6).setValues(recentDeals);
   }
 
+  renderDealBreakdown_(sheet, 28, state.deals.length > 0 ? state.deals[state.deals.length - 1] : null);
   styleScorepad_(sheet, "A1:E1", ["A5:C5", "A10:C10", "A17:F17"]);
   sheet.getRange("B11:C14").setNumberFormat("#,##0");
+  sheet.setColumnWidth(5, 420);
 }
 
 function renderChicagoScorepad_(state) {
@@ -1230,7 +1232,9 @@ function renderChicagoScorepad_(state) {
     sheet.getRange(11, 1, recentDeals.length, 9).setValues(recentDeals);
   }
 
-  sheet.getRange("A21:G21").setValues([["Set", "Deals", "Status", "Winner", "NS Total", "EW Total", "Partscore Carryover"]]);
+  renderDealBreakdown_(sheet, 21, state.deals.length > 0 ? state.deals[state.deals.length - 1] : null);
+
+  sheet.getRange("A37:G37").setValues([["Set", "Deals", "Status", "Winner", "NS Total", "EW Total", "Partscore Carryover"]]);
   var setRows = summary.setSummaries.map(function (setSummary) {
     return [
       setSummary.setNumber,
@@ -1243,13 +1247,39 @@ function renderChicagoScorepad_(state) {
     ];
   });
   if (setRows.length > 0) {
-    sheet.getRange(22, 1, setRows.length, 7).setValues(setRows);
+    sheet.getRange(38, 1, setRows.length, 7).setValues(setRows);
   }
 
-  styleScorepad_(sheet, "A1:H1", ["A10:I10", "A21:G21"]);
+  styleScorepad_(sheet, "A1:H1", ["A10:I10", "A37:G37"]);
   sheet.getRange("B3:H7").setNumberFormat("#,##0");
   sheet.getRange("H11:I40").setNumberFormat("#,##0");
-  sheet.getRange("E22:F80").setNumberFormat("#,##0");
+  sheet.getRange("E38:F120").setNumberFormat("#,##0");
+  sheet.setColumnWidth(5, 420);
+}
+
+function renderDealBreakdown_(sheet, startRow, deal) {
+  var rows = deal && deal.breakdownRows ? deal.breakdownRows : [];
+  var values = rows.length > 0
+    ? rows.map(function (row) {
+      return [
+        row.component,
+        row.calculation,
+        row.points,
+        row.scoredTo,
+        row.note,
+      ];
+    })
+    : [["No scored deal yet", "", 0, "-", "Submit a score to see the current deal breakdown."]];
+
+  // Render the latest deal explanation as a sheet-native table with per-component notes.
+  sheet.getRange(startRow, 1, 1, 5).merge().setValue("Current Deal Breakdown");
+  sheet.getRange(startRow + 1, 1, 1, 5).setValues([["Component", "Calculation", "Points", "Scored To", "Note"]]);
+  sheet.getRange(startRow + 2, 1, values.length, 5).setValues(values);
+  sheet.getRange(startRow, 1, 1, 5).setFontWeight("bold").setBackground("#1F4E79").setFontColor("#FFFFFF");
+  sheet.getRange(startRow + 1, 1, 1, 5).setFontWeight("bold").setBackground("#D9EAF7");
+  sheet.getRange(startRow + 2, 1, values.length, 5).setWrap(true).setVerticalAlignment("top");
+  sheet.getRange(startRow + 2, 3, values.length, 1).setNumberFormat("#,##0");
+  sheet.setRowHeights(startRow + 2, values.length, 52);
 }
 
 function styleScorepad_(sheet, titleRange, headerRanges) {
